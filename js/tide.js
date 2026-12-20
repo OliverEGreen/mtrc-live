@@ -10,9 +10,9 @@
 // 4. The realistic curve is stretched between the turning points to give a continuous level.
 // 5. Optionally a live correction from the Sheerness gauge shifts the curve to match what
 //    the water is actually doing today.
-import { makePredictor, astro } from './tide-engine.js?v=20261220215800';
-import { MODEL } from './tide-model.js?v=20261220215800';
-import { HOUR, MIN } from './time.js?v=20261220215800';
+import { makePredictor, astro } from './tide-engine.js?v=20261220221923';
+import { MODEL } from './tide-model.js?v=20261220221923';
+import { HOUR, MIN } from './time.js?v=20261220221923';
 
 const D2R = Math.PI / 180;
 const base = makePredictor(MODEL.base);
@@ -54,8 +54,9 @@ function toRochester(k) {
   return { ...k, t: k.t + lowWaterLagMin(k.t) * MIN, h: k.h * (10 / 9) - 0.3667 };
 }
 
-function makeCurve(knots) {
+function makeCurve(knots, lift = null) {
   // knots: [{ type, t, h, tb, hb }] sorted by t; tb/hb are the matching base-curve turning points
+  // lift(t): extra height added all along the curve (the live correction); the turning points handed back carry it too
   function seg(t) {
     let lo = 0, hi = knots.length - 2;
     if (t <= knots[0].t) return 0;
@@ -67,10 +68,11 @@ function makeCurve(knots) {
     const i = seg(t), a = knots[i], b = knots[i + 1];
     const u = Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t)));
     const v = (base.height(a.tb + u * (b.tb - a.tb)) - a.hb) / (b.hb - a.hb);
-    return a.h + v * (b.h - a.h);
+    return a.h + v * (b.h - a.h) + (lift ? lift(t) : 0);
   }
+  const shown = lift ? knots.map((k) => ({ ...k, h: k.h + lift(k.t) })) : knots;
   const rate = (t) => (height(t + 3 * MIN) - height(t - 3 * MIN)) / 0.1; // metres per hour
-  const events = (fromMs, toMs) => knots.filter((k) => k.t >= fromMs && k.t <= toMs);
+  const events = (fromMs, toMs) => shown.filter((k) => k.t >= fromMs && k.t <= toMs);
   function crossings(level, fromMs, toMs, step = 5 * MIN) {
     const out = [];
     let tPrev = fromMs, dPrev = height(tPrev) - level;
@@ -85,7 +87,7 @@ function makeCurve(knots) {
     }
     return out;
   }
-  return { knots, height, rate, events, crossings, from: knots[0].t, to: knots[knots.length - 1].t };
+  return { knots: shown, height, rate, events, crossings, from: knots[0].t, to: knots[knots.length - 1].t };
 }
 
 // Build tide tables covering [fromMs, toMs]. shiftMin/offsetM apply a live correction:
@@ -113,9 +115,20 @@ export function estimateLive(sheerCurve, readings, nowMs = Date.now()) {
   if (!readings || readings.length < 2) return null;
   const asOf = readings[readings.length - 1].t;
   if (nowMs - asOf > 75 * MIN) return null; // gauge is stale
-  const recent = readings.filter((r) => r.t >= asOf - 40 * MIN);
-  const offsetM = recent.reduce((s, r) => s + r.h - sheerCurve.height(r.t), 0) / recent.length;
-  return { offsetM, asOf, turns: observedTurns(readings) };
+  const recent = readings.filter((r) => r.t >= asOf - 40 * MIN), turns = observedTurns(readings);
+  const above = (curve) => recent.reduce((s, r) => s + r.h - curve.height(r.t), 0) / recent.length;
+  // offsetM: how far the gauge stands above the tables. liftM: how far it stands above the curve once the turns
+  // seen on the gauge are in it. liftM is what gets added, so the corrected curve passes through the latest readings.
+  // (Adding offsetM to a curve whose turn had been moved could push the present level the wrong way: found 20 Dec 2026.)
+  return { offsetM: above(sheerCurve), liftM: above(makeCurve(placeTurns(sheerCurve.knots, turns, (o) => o.t))), asOf, turns };
+}
+
+// The turning points with the ones seen on the gauge moved to when they were seen (`when` gives that time for this place).
+function placeTurns(knots, turns, when) {
+  return knots.map((k) => {
+    const seen = (turns || []).find((o) => o.type === k.type && Math.abs(when(o) - k.t) < 90 * MIN);
+    return { ...k, predicted: { t: k.t, h: k.h }, ...(seen ? { t: when(seen), observed: true } : {}) };
+  }).sort((a, b) => a.t - b.t);
 }
 
 // Turning points actually seen in gauge readings (15-minute data): [{ type, t, h }]
@@ -151,20 +164,15 @@ export function sheernessToClub(turn) {
   return turn.t + (turn.type === 'high' ? 18 : lowWaterLagMin(turn.t)) * MIN;
 }
 
-// A copy of the Rochester curve with the live correction applied. The height offset is at
-// full strength within an hour of the latest reading and fades out by four hours.
+// A copy of the Rochester curve with the live correction applied: turns seen at Sheerness are moved to when they
+// reach the club, and the height the gauge stands above that curve is added all along it, at full strength within
+// an hour of the latest reading and fading out by four hours.
 export function withLive(curve, live) {
   if (!live) return curve;
   const w = (t) => {
     const d = Math.abs(t - live.asOf) / HOUR;
     return d <= 1 ? 1 : d >= 4 ? 0 : 1 - (d - 1) / 3;
   };
-  const knots = curve.knots.map((k) => {
-    const out = { ...k, h: k.h + live.offsetM * w(k.t), predicted: { t: k.t, h: k.h } };
-    const seen = (live.turns || []).find((o) => o.type === k.type && Math.abs(sheernessToClub(o) - k.t) < 90 * MIN);
-    if (seen) { out.t = sheernessToClub(seen); out.observed = true; }
-    return out;
-  });
-  knots.sort((a, b) => a.t - b.t);
-  return makeCurve(knots);
+  const by = live.liftM ?? live.offsetM;
+  return makeCurve(placeTurns(curve.knots, live.turns, sheernessToClub), (t) => by * w(t));
 }

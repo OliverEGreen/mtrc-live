@@ -1,6 +1,6 @@
 // Live data feeds. Everything here is free, needs no key, and can be read straight from a browser.
-import { CONFIG } from './config.js?v=20261220215800';
-import { HOUR, MIN } from './time.js?v=20261220215800';
+import { CONFIG } from './config.js?v=20261220221923';
+import { HOUR, MIN } from './time.js?v=20261220221923';
 
 const getJSON = async (url) => {
   const res = await fetch(url, { cache: 'no-store' });
@@ -56,7 +56,7 @@ export function weatherAt(wx, tMs) {
     feels: lerp(wx.feels[i], wx.feels[i + 1], u),
     vis: lerp(wx.vis[i], wx.vis[i + 1], u),
     cloud: lerp(wx.cloud[i], wx.cloud[i + 1], u),
-    rate: (wx.precip[i + 1] ?? 0) * 4,          // mm per hour over the quarter-hour containing t
+    rate: wx.precip[i + 1] == null ? null : wx.precip[i + 1] * 4,   // mm per hour over the quarter-hour containing t; null where the feed has a gap
     code: wx.code[u < 0.5 ? i : i + 1],
     pop: wx.pop[pi] ?? null,
   };
@@ -125,8 +125,8 @@ function locate(lat, lon) {
   return { id: RIVER[best][0], place: RIVER[best][1], offRiver: km(lat, lon, RIVER[best][2], RIVER[best][3]), along: CHAIN[best] - CLUB_CHAIN };
 }
 
-// Sewage spills near the river that are running or ended recently, one entry per place on the river:
-// [{ id, place, along (km from the club, negative = upriver), active, start, end (null while any outfall is running), count }]
+// Sewage spills near the river that are running or ended recently, one entry per outfall:
+// [{ outfall, id (the place), place, along (km from the club, negative = upriver), active, start, end (null with no end reported) }]
 // sorted running first, then nearest the club.
 export async function fetchOverflows() {
   const [w, s, e, n] = CONFIG.sewage.bbox;
@@ -141,18 +141,12 @@ export async function fetchOverflows() {
     .filter((a) => /MEDWAY/i.test(a.ReceivingWaterCourse || ''))
     .map((a) => ({ outfall: a.Id, active: a.Status === 1, start: a.LatestEventStart, end: a.Status === 1 ? null : a.LatestEventEnd, ...locate(a.Latitude, a.Longitude) }))
     .filter((o) => o.offRiver < 2.5 && o.along <= CONFIG.sewage.maxDownriverKm && o.start && (o.active || (o.end && o.end > cutoff)));
-  const places = new Map();
-  for (const o of outfalls) {
-    const g = places.get(o.id) || { id: o.id, place: o.place, along: o.along, active: false, start: o.start, end: o.end, count: 0 };
-    g.count += 1;
-    g.start = Math.min(g.start, o.start);
-    if (o.active) { g.active = true; g.end = null; } else if (!g.active) g.end = Math.max(g.end ?? 0, o.end);
-    places.set(o.id, g);
-  }
-  return [...places.values()].sort((a, b) => (b.active - a.active) || Math.abs(a.along) - Math.abs(b.along));
+  // One entry per outfall. They are not merged here: two outfalls at one place have their own starts and ends,
+  // and joining them (earliest start, latest end) invented spills that never ran. The page groups by place per hour.
+  return outfalls.map(({ offRiver, ...o }) => o).sort((a, b) => (b.active - a.active) || Math.abs(a.along) - Math.abs(b.along));
 }
 
 // ---- River events: a hand-kept list (assets/events.json) the club can edit
 export async function fetchEvents() {
-  try { return await getJSON(new URL('../assets/events.json', import.meta.url)); } catch { return []; }
+  return getJSON(new URL('../assets/events.json', import.meta.url));   // a failure is the caller's to report: an empty list would read as "no events"
 }

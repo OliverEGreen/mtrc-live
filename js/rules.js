@@ -1,15 +1,22 @@
 // Turns tide, weather and light into the facts a rower needs for one outing.
 // No wording or presentation lives here: assess() returns numbers, times and plain codes.
-import { CONFIG } from './config.js?v=20261220215800';
-import { MIN, HOUR, DAY, dayStart } from './time.js?v=20261220215800';
-import { weatherAt, airBetween } from './data.js?v=20261220215800';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261220215800';
+import { CONFIG } from './config.js?v=20261220221923';
+import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261220221923';
+import { weatherAt, airBetween } from './data.js?v=20261220221923';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261220221923';
 
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 export const compass = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
 
 // Rochester tidal range percentiles from a year of predictions (tools/calibrate-tide.mjs check)
 const RANGE_NEAP = 3.6, RANGE_SPRING = 5.64;
+
+// Oliver, 20 Dec 2026: below 0.5 m is a warning, below 0.3 m is extremely low ("you basically can't row when it's 0.1").
+// Judged on the height as it is shown, to one decimal place, so the flag never disagrees with the figure beside it.
+export function lowLevel(h) {
+  const shown = Math.round(h * 10) / 10;
+  return shown < CONFIG.tide.veryLow ? 'veryLow' : shown < CONFIG.tide.low ? 'low' : null;
+}
 
 // 'in' = Incoming Tide, 'out' = Outgoing Tide, 'low' = Low Tide (Below Wood & Falling): the club's three circulation charts
 function patternAt(tide, t) {
@@ -64,6 +71,18 @@ export function waveEstimate(windMph, windFromDeg, rate) {
  *   overflows fetchOverflows() result or []
  *   events    fetchEvents() result or []
  */
+// Navigation pattern between two moments: [{ pattern, from }]. It can only change at a turn of the tide or where
+// the falling water crosses the wood, so the changes are timed from those exact moments.
+export function phasesBetween(tide, from, to) {
+  const at = [...tide.events(from, to).map((k) => k.t), ...tide.crossings(CONFIG.tide.wood, from, to).filter((c) => c.dir === 'falling').map((c) => c.t)];
+  const cuts = [from, ...at.filter((t) => t > from && t < to).sort((a, b) => a - b), to], phases = [];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const p = patternAt(tide, (cuts[i] + cuts[i + 1]) / 2);
+    if (!phases.length || phases[phases.length - 1].pattern !== p) phases.push({ pattern: p, from: cuts[i] });
+  }
+  return phases;
+}
+
 export function assess(start, ctx) {
   const { tide, wx } = ctx;
   const end = start + CONFIG.session.minutes * MIN;
@@ -92,14 +111,7 @@ export function assess(start, ctx) {
   }
   const wood = CONFIG.tide.wood;
   const woodCross = tide.crossings(wood, start, end);           // [{ t, dir }]
-  // Navigation pattern through the outing. It can only change at a turn of the tide or where the falling
-  // water crosses the wood, so the changes are timed from those exact moments.
-  const cuts = [start, ...[...turns.map((k) => k.t), ...woodCross.filter((c) => c.dir === 'falling').map((c) => c.t)].filter((t) => t > start && t < end).sort((a, b) => a - b), end];
-  const phases = [];
-  for (let i = 0; i < cuts.length - 1; i++) {
-    const p = patternAt(tide, (cuts[i] + cuts[i + 1]) / 2);
-    if (!phases.length || phases[phases.length - 1].pattern !== p) phases.push({ pattern: p, from: cuts[i] });
-  }
+  const phases = phasesBetween(tide, start, end);
   const belowWood = lowest.h < wood;
   const hEnd = levels[levels.length - 1].h;
   const cycle = prev && next ? Math.abs(next.h - prev.h) : null;
@@ -115,7 +127,7 @@ export function assess(start, ctx) {
     lowest: { t: lowest.t, h: lowest.h }, highest: { t: highest.t, h: highest.h }, turns, prev, next, upcoming,
     belowWood, woodCross,
     atWoodOnReturn: Math.abs(hEnd - wood) <= CONFIG.tide.woodBand,
-    low: lowest.h < CONFIG.tide.veryLow ? 'veryLow' : lowest.h < CONFIG.tide.low ? 'low' : null,
+    low: lowLevel(lowest.h),                                     // 'veryLow' below 0.3 m, 'low' below 0.5 m, else null
     phases,                                                      // [{ pattern: 'in' | 'out' | 'low', from }]
     range: cycle, springness,
     springNeap: springness == null ? null : springness >= 0.72 ? 'spring' : springness <= 0.28 ? 'neap' : 'between',
@@ -138,7 +150,11 @@ export function assess(start, ctx) {
   // ---- Weather
   let wind = null, sky = null;
   const w = samples.map((t) => weatherAt(wx, t));
-  if (w.every(Boolean)) {
+  // rain over the outing: the four quarter-hour totals that make it up
+  const rates = [];
+  for (let t = start; t < end; t += 15 * MIN) rates.push(weatherAt(wx, t + 7 * MIN)?.rate);
+  // a gap in any series is "no forecast", never a zero
+  if (rates.every(Number.isFinite) && w.every((x) => x && [x.wind, x.gust, x.dir, x.temp, x.feels, x.vis, x.cloud].every(Number.isFinite))) {
     const rad = Math.PI / 180;
     const sx = w.reduce((s, x) => s + Math.sin(x.dir * rad), 0), cx = w.reduce((s, x) => s + Math.cos(x.dir * rad), 0);
     const dir = (Math.atan2(sx, cx) / rad + 360) % 360;
@@ -155,7 +171,7 @@ export function assess(start, ctx) {
     wind = {
       sustained, sustainedMax: Math.max(...w.map((x) => x.wind)), gust: Math.max(...w.map((x) => x.gust)),
       dir, compass: compass(dir),
-      vsTide: perReach[0].vsTide,
+      vsTide: sustained >= CONFIG.wind.vsTideMin ? perReach[0].vsTide : null,
       reaches: perReach.map(({ id, from, to, vsTide }) => ({ id, from, to, vsTide })),   // the same, stretch by stretch
       againstTide: against > w.length / 3 && maxAgainst >= CONFIG.wind.againstTide,
       whiteHorses: against > w.length / 3 && maxAgainst >= CONFIG.wind.whiteHorses,
@@ -163,18 +179,16 @@ export function assess(start, ctx) {
     };
     const est = w.map((x, i) => waveEstimate(x.wind, x.dir, levels[i].rate));
     wind.waves = { height: Math.max(...est.map((e) => e.height)), breaking: est.filter((e) => e.breaking).length > est.length / 3 };   // an estimate
-    // rain over the outing: quarter-hour totals that overlap it
-    let mm = 0;
-    for (let t = start; t < end; t += 15 * MIN) mm += (weatherAt(wx, t + 7 * MIN)?.rate ?? 0) / 4;
-    const peak = Math.max(...w.map((x) => x.rate));
+    const mm = rates.reduce((sum, r) => sum + r / 4, 0), peak = Math.max(...rates);   // the word comes from the same quarter-hours as the total
     const R = CONFIG.rain;
     const visMin = Math.min(...w.map((x) => x.vis));
+    const coldest = w.reduce((a, b) => (b.feels < a.feels ? b : a));
     const V = CONFIG.visibility;
     sky = {
       rainMm: mm, rainPeak: peak, rainChance: Math.max(...w.map((x) => x.pop ?? 0)),
       rain: peak < R.drizzle ? null : peak < R.light ? 'drizzle' : peak < R.moderate ? 'light' : peak < R.heavy ? 'moderate' : 'heavy',
       visibility: visMin, fog: visMin < V.dense ? 'dense' : visMin < V.fog ? 'fog' : visMin < V.mist ? 'mist' : null,
-      temp: w[0].temp, feels: Math.min(...w.map((x) => x.feels)), cloud: w.reduce((s, x) => s + x.cloud, 0) / w.length,
+      temp: w[0].temp, feels: coldest.feels, feelsTemp: coldest.temp, cloud: w.reduce((s, x) => s + x.cloud, 0) / w.length,
       code: w[Math.floor(w.length / 2)].code,
     };
   }
@@ -183,7 +197,8 @@ export function assess(start, ctx) {
   const air = airBetween(ctx.air, start, end);
   let uv = null, pollen = null;
   if (air) {
-    if (air.uv != null && air.uv >= CONFIG.uv.high) uv = { index: air.uv, level: air.uv >= 11 ? 'extreme' : air.uv >= 8 ? 'veryHigh' : 'high' };
+    const u = air.uv == null ? null : Math.round(air.uv);
+    if (u != null && u >= CONFIG.uv.high) uv = { index: u, level: u >= 11 ? 'extreme' : u >= 8 ? 'veryHigh' : 'high' };
     for (const type of ['grass', 'birch', 'alder']) {
       const v = air[type], [, hi, very] = CONFIG.pollen[type];
       if (v != null && v >= hi && (!pollen || v / hi > pollen.value / CONFIG.pollen[pollen.type][1])) pollen = { type, value: v, level: v >= very ? 'veryHigh' : 'high' };
@@ -193,22 +208,29 @@ export function assess(start, ctx) {
   // ---- Sewage spills and river events (only ever present when something is actually happening)
   // A spill is kept only if we are likely to meet its water on the row. Water released at time τ from a
   // point `along` km from the club is carried by the tide to about along − k·(h(t) − h(τ)) at time t.
+  // Each outfall is judged on its own start and end. `spills` are the ones we are likely to meet; `spillsAway` are
+  // running at this hour but not expected to reach the row, so the page never has to say "None" over them.
   const S = CONFIG.sewage, nowMs = ctx.now ?? Date.now();
-  const spills = (ctx.overflows || []).filter((o) => {
-    const relEnd = o.active ? Math.min(nowMs, o.start + S.assumeStopHours * HOUR) : o.end;   // no end reported: taken to run no longer than CONFIG.sewage.assumeStopHours after it started, and never later than now
-    if (o.active && start >= o.start + S.assumeStopHours * HOUR) return false;   // no end reported: not carried past 24 hours from its start
-    if (start > relEnd + S.recentHours * HOUR || end < o.start) return false;
-    for (let t = start; t <= end; t += 10 * MIN) {
+  const at = start <= nowMs && nowMs < end ? nowMs : start;   // the moment "running" is judged at: now in the present hour, else the start of the hour
+  const spills = [], spillsAway = [];
+  for (const o of ctx.overflows || []) {
+    const stop = o.active ? o.start + S.assumeStopHours * HOUR : o.end;   // its end; with no end reported it is taken to run no longer than CONFIG.sewage.assumeStopHours
+    if (!(stop >= o.start) || (o.active && at >= stop)) continue;
+    const relEnd = Math.min(nowMs, stop);                     // nothing released later than now can be known
+    if (start > relEnd + S.recentHours * HOUR || end < o.start) continue;
+    let met = false;
+    for (let t = start; t <= end && !met; t += 10 * MIN) {
       const hNow = tide.height(t);
       for (let tau = o.start; tau <= Math.min(relEnd, t); tau += 20 * MIN) {
         const x = o.along - S.kmPerMetre * (hNow - tide.height(tau));
-        if (x >= -S.rowUpriverKm - S.marginKm && x <= S.marginKm) return true;
+        if (x >= -S.rowUpriverKm - S.marginKm && x <= S.marginKm) { met = true; break; }
       }
     }
-    return false;
-  });
+    const s = { ...o, running: o.start < end && at < stop };
+    if (met) spills.push(s); else if (s.running) spillsAway.push(s);
+  }
   const day = new Date(d0 + 12 * HOUR).toISOString().slice(0, 10);
-  const hm = (ms) => { const p = new Date(ms - d0); return p.getUTCHours() * 60 + p.getUTCMinutes(); };
+  const hm = (ms) => { const p = parts(ms); return (dayStart(ms) > d0 ? 1440 : 0) + p.hh * 60 + p.mm; };
   const toMin = (s) => +s.slice(0, 2) * 60 + +s.slice(3, 5);
   const events = (ctx.events || []).filter((e) => e.date === day && (!e.from || (hm(end) > toMin(e.from) && hm(start) < toMin(e.to ?? '23:59'))));
 
@@ -235,13 +257,13 @@ export function assess(start, ctx) {
       const lim = CONFIG.boats[cls], cm = wind.waves.height * 100;
       const over = (l) => wind.sustainedMax >= l.wind || wind.gust >= l.gust || cm >= l.waves;
       let state = 'go';
-      if (over(lim.caution) || wind.againstTide || sky.fog === 'fog' || tideOut.low === 'veryLow') state = 'caution';
-      if (over(lim.warning) || (wind.whiteHorses && cls !== 'quad') || sky.fog === 'dense' || thunder) state = 'warning';
+      if (over(lim.caution) || wind.againstTide || sky.fog === 'fog' || tideOut.low) state = 'caution';
+      if (tideOut.low === 'veryLow' || over(lim.warning) || (wind.whiteHorses && cls !== 'quad') || sky.fog === 'dense' || thunder) state = 'warning';
       boats[cls] = state;
     }
   }
 
-  const ideal = !!(wind && wind.low && !tideOut.low && !sky.rain && !sky.fog);
+  const ideal = !!(wind && wind.low && !tideOut.low && !sky.rain && !sky.fog && !light.lightsNeeded && !spills.length && wind.vsTide !== 'against' && wind.waves.height < 0.03);   // never beside a line that contradicts it: dark, a spill, wind against tide, chop
 
-  return { start, end, tide: tideOut, light, moon: { ...moon, name: moonName(moon.phase) }, wind, sky, uv, pollen, spills, events, live, boats, ideal };
+  return { start, end, tide: tideOut, light, moon: { ...moon, name: moonName(moon.phase) }, wind, sky, uv, pollen, spills, spillsAway, events, live, boats, ideal };
 }

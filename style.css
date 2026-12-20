@@ -544,3 +544,14 @@ html { background-color: var(--bar, #0a1127); }
    The sky now runs well past both edges, and the page's base colour is the sky's own bottom colour. */
 .sky { top: -200px; bottom: -200px; }
 html { background-color: var(--sky-c, #1a2850); }
+
+/* A low water below the warning levels: its dot on the tide graph flashes, amber below 0.5 m and red below 0.3 m (Oliver, 20 Dec 2026).
+   The colours are the status pills' indicator lights. */
+.lowdot circle { fill: #ffb02e; animation: lowflash 1.5s ease-in-out infinite; }
+.lowdot.red circle { fill: #ff5247; animation-duration: .9s; }
+.lowdot .halo { transform-box: fill-box; transform-origin: center; animation-name: lowhalo; animation-timing-function: ease-out; }
+:root[data-ink="dark"] .lowdot circle { fill: #e88a00; }
+:root[data-ink="dark"] .lowdot.red circle { fill: #d93025; }
+@keyframes lowflash { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@keyframes lowhalo { from { transform: scale(1); opacity: .75; } to { transform: scale(3.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lowdot circle { animation: none; } .lowdot .halo { opacity: 0; } }

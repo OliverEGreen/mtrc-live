@@ -1,11 +1,11 @@
 // One place that loads the data, keeps it fresh and hands it to whatever draws the screen.
 // The screen code only needs: start(), subscribe(fn), getState(), outing(startMs) and the series helpers.
-import { CONFIG } from './config.js?v=20261220215800';
-import { buildTide, estimateLive, withLive } from './tide.js?v=20261220215800';
-import { fetchWeather, fetchGauge, fetchOverflows, fetchEvents, fetchAir, weatherAt, weatherEnd } from './data.js?v=20261220215800';
-import { assess } from './rules.js?v=20261220215800';
-import { DAY, MIN, dayStart, addDays } from './time.js?v=20261220215800';
-import { fetchHolidays, dayNotes } from './dates.js?v=20261220215800';
+import { CONFIG } from './config.js?v=20261220221923';
+import { buildTide, estimateLive, withLive } from './tide.js?v=20261220221923';
+import { fetchWeather, fetchGauge, fetchOverflows, fetchEvents, fetchAir, weatherAt, weatherEnd } from './data.js?v=20261220221923';
+import { assess } from './rules.js?v=20261220221923';
+import { DAY, MIN, dayStart, addDays } from './time.js?v=20261220221923';
+import { fetchHolidays, dayNotes } from './dates.js?v=20261220221923';
 
 const listeners = new Set();
 const state = {
@@ -28,9 +28,12 @@ const emit = () => listeners.forEach((fn) => fn(state));
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const getState = () => state;
 
+let builtDay = 0;
 function rebuildTide() {
-  if (!state.predicted || state.now < state.predicted.from + 3 * DAY || state.now > state.predicted.to - 12 * DAY) {
-    const t = buildTide(state.now - 17 * DAY, state.now + 26 * DAY);
+  // Rebuilt each UK day, so the table always covers every day that can be picked plus the fortnight drawn round it.
+  if (!state.predicted || builtDay !== dayStart(state.now)) {
+    builtDay = dayStart(state.now);
+    const t = buildTide(state.now - 20 * DAY, state.now + 27 * DAY);
     state.predicted = t.rochester;
     state.sheerness = t.sheerness;
   }
@@ -55,6 +58,7 @@ export async function refresh() {
       state.gauges = { sheerness: a, snodland: b };
     }, rebuildTide),
   ];
+  if (state.failed.events) jobs.push(load('events', async () => { state.events = await fetchEvents(); }));
   if (Date.now() - lastAir > 30 * MIN) {
     lastAir = Date.now();
     jobs.push(load('air', async () => { state.air = await fetchAir(); }));
@@ -70,7 +74,7 @@ let timer = null;
 export async function start() {
   rebuildTide();
   emit();
-  state.events = await fetchEvents();
+  await load('events', async () => { state.events = await fetchEvents(); });
   fetchHolidays().then((h) => { state.holidays = h; emit(); }).catch(() => {});
   await refresh();
   clearInterval(timer);

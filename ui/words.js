@@ -1,6 +1,6 @@
 // Every word the screen shows, in one place. Wording comes from Oliver's brief, his sketch or the club's own
 // site; where each came from is noted beside it. Nothing here is decided by the screen code.
-import { hhmm, parts, dayStart, DAY } from '../js/time.js?v=20261220215800';
+import { hhmm, parts, dayStart, DAY } from '../js/time.js?v=20261220221923';
 
 export const W = {
   title: 'MTRC',                                   // brief 1.1 "known as MTRC"
@@ -89,7 +89,7 @@ export const W = {
 
 // Heights with a true minus sign below chart datum
 export const m2 = (h) => h.toFixed(2).replace('-', '−');
-export const m1 = (h) => h.toFixed(1).replace('-', '−');
+export const m1 = (h) => (Math.round(h * 10) / 10 || 0).toFixed(1).replace('-', '−');   // never "−0.0"
 
 // "400 m" under a kilometre, "1.8 km" above
 export function distance(metres) {

@@ -35,6 +35,7 @@ export const CONFIG = {
 
   wind: {                 // mph
     calm: 6,              // sustained below this (and gusts below gustCalm) is flat water
+    vsTideMin: 4,         // below force 2 (4 mph) the wind raises no wavelets, so it is not said to be with or against the tide
     gustCalm: 10,
     againstTide: 9,       // sustained at or above this against the stream gets flagged
     whiteHorses: 15,      // sustained at or above this against a running stream

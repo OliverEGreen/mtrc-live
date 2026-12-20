@@ -1,12 +1,13 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261220215800';
-import { CONFIG } from './js/config.js?v=20261220215800';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220215800';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220215800';
-import { airBetween } from './js/data.js?v=20261220215800';
-import { W, m1, when, distance } from './ui/words.js?v=20261220215800';
-import { openWindow } from './ui/overlay.js?v=20261220215800';
-import { applyGlass } from './glass.js?v=20261220215800';
+import * as store from './js/store.js?v=20261220221923';
+import { CONFIG } from './js/config.js?v=20261220221923';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220221923';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220221923';
+import { airBetween } from './js/data.js?v=20261220221923';
+import { phasesBetween, lowLevel } from './js/rules.js?v=20261220221923';
+import { W, m1, when, distance } from './ui/words.js?v=20261220221923';
+import { openWindow } from './ui/overlay.js?v=20261220221923';
+import { applyGlass } from './glass.js?v=20261220221923';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -119,36 +120,49 @@ const para = (text) => { const p = document.createElement('p'); p.textContent = 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const ago = (t, ref) => { const m = Math.max(0, Math.round((ref - t) / MIN)); return m < 60 ? `${m}m ago` : m < 48 * 60 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
 const visText = (m) => (m >= 1000 ? `${Math.round(m / 1000)} km` : `${Math.round(m / 10) * 10} m`);
-// A spill that is running is "Ongoing" for the present hour. For a later hour all that is known is that it is running now.
-// What the feed can say about a spill at the chosen hour. It gives a start and, once one is reported, an end; it never
-// confirms that a spill is still running (across the region, records are not touched again after the start is published).
-// Oliver's rule (20 Dec 2026): with no end reported, take it to have run for no longer than 24 hours.
-//   an end before the chosen hour            -> "Ended 15h ago"
-//   an end after the chosen hour             -> "Ongoing": it was running then, and both times are known
-//   no end reported, within 24 hours of start -> "Started 05:29", flagged
-//   no end reported, more than 24 hours on    -> "Started 30h ago", not flagged: taken to have stopped
-const startStamp = (s, o) => `${dayStart(s.start) === dayStart(o.start) ? '' : `${shortDay(s.start).wd} `}${hhmm(s.start)}`;
-const stoppedBy = (s) => (s.active ? s.start + CONFIG.sewage.assumeStopHours * HOUR : s.end);
-const runningThen = (s, o) => o.start < stoppedBy(s);
-const spillWord = (s, o) => (s.active ? (runningThen(s, o) ? `Started ${startStamp(s, o)}` : `Started ${ago(s.start, o.start)}`) : runningThen(s, o) ? 'Ongoing' : `Ended ${ago(s.end, o.start)}`);
+// What the feed can say about a spill at the chosen hour. Each outfall gives a start and, once one is reported, an end.
+// Oliver's rule (20 Dec 2026): with no end reported, take it to have run for no longer than 24 hours (applied in js/rules.js).
+// One line per place, from its outfalls taken one by one and never joined (joining them invented spills that never ran):
+//   an outfall whose reported end is after the chosen moment -> "Ongoing": it was running then, and both times are known
+//   otherwise an outfall with no end reported                -> "Started 05:29", flagged
+//   otherwise                                                -> "Ended 3h ago" looking at now, "Ended 19:30" for any other hour
+const present = (o) => o.start - 30 * MIN <= Date.now() && Date.now() < o.end;
+const stamp = (t, o) => `${dayStart(t) === dayStart(o.start) ? '' : `${shortDay(t).wd} `}${hhmm(t)}`;
+function spillPlaces(list, o) {
+  const places = new Map();
+  for (const x of list) { if (!places.has(x.id)) places.set(x.id, { place: x.place, items: [] }); places.get(x.id).items.push(x); }
+  return [...places.values()].map(({ place, items }) => {
+    const run = items.filter((x) => x.running), open = run.filter((x) => x.active);
+    if (run.length > open.length) return { place, flag: true, word: 'Ongoing' };
+    if (open.length) return { place, flag: true, word: `Started ${stamp(Math.min(...open.map((x) => x.start)), o)}` };
+    const end = Math.max(...items.map((x) => x.end));
+    return { place, flag: false, word: present(o) ? `Ended ${ago(end, Date.now())}` : `Ended ${stamp(end, o)}` };
+  });
+}
+// A feed whose last attempt failed and whose data is more than half an hour old is said to be old, not shown as current.
+const stale = (st, k) => !!st.failed[k] && Date.now() - (st.updated[k] || 0) > 30 * MIN;
+const lastRead = (st, k) => `Last read ${stamp(st.updated[k], { start: Date.now() })}`;
+const evTime = (e) => (e.from ? (e.to ? `${e.from}–${e.to}` : `From ${e.from}`) : 'All day');
 const hourPassed = (o) => o.end < Date.now();
 const pill = (text, kind = '') => `<span class="pill ${kind}">${esc(text)}</span>`;
 function drawGlance(o) {
   const L = [];
   const add = (text, status, kind = '', open = -1) => L.push({ text, status, kind, open });
-  if (o.tide.low === 'veryLow') add('Tide', 'Very low', 'red');
-  else if (o.tide.low === 'low') add('Tide', `Below ${CONFIG.tide.low} m`, 'amber');
+  if (o.tide.low) add(o.tide.low === 'veryLow' ? 'Extremely low tide.' : 'Low tide.', `${m1(o.tide.lowest.h)} m`, o.tide.low === 'veryLow' ? 'red' : 'amber');
   if (o.tide.atWoodOnReturn) add('The wood', 'At the wood on return', 'amber');
   if (o.wind?.whiteHorses) add('White horses', 'Likely', 'amber');
   if (o.wind && o.wind.gust >= CONFIG.wind.gustFresh) add(hourPassed(o) ? 'There were strong gusts.' : 'Strong gusts are expected.', `${Math.round(o.wind.gust)} mph`, o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : 'amber');
   if (o.tide.belowWood) { const c = o.tide.woodCross[0]; add('Below the wood', c ? `${c.dir === 'falling' ? 'From' : 'Until'} ${hhmm(c.t)}` : ''); }
   if (o.light.lightsNeeded) add('Lights are needed for night rowing.', '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));
   if (o.sky?.fog) add('Visibility', `Reduced · ${visText(o.sky.visibility)}`, 'amber');
-  for (const e of o.events) add(e.title, `${e.from}–${e.to}`, '', e.detail ? act(() => openWindow({ title: e.title, body: para(e.detail) })) : -1);
-  for (const s of o.spills) add(`Sewage spill · ${cap(s.place.replace(/^the /, ''))}`, spillWord(s, o), runningThen(s, o) ? 'amber' : '');
+  for (const e of o.events) add(e.title, evTime(e), '', e.detail ? act(() => openWindow({ title: e.title, body: para(e.detail) })) : -1);
+  for (const p of spillPlaces(o.spills, o)) add(`Sewage spill · ${cap(p.place.replace(/^the /, ''))}`, p.word, p.flag ? 'amber' : '');
   if (o.uv) add('UV', { high: 'High', veryHigh: 'Very high', extreme: 'Extreme' }[o.uv.level], 'amber');
   if (o.pollen) add('Pollen', o.pollen.level === 'veryHigh' ? 'Very high' : 'High', 'amber');
   if (o.ideal) add('Conditions', 'Ideal', 'ok');
+  const st = store.getState();
+  if (stale(st, 'wx') && st.updated.wx) add('The forecast could not be refreshed.', lastRead(st, 'wx'));
+  if (stale(st, 'overflows') && st.updated.overflows) add('Sewage spills could not be refreshed.', lastRead(st, 'overflows'));
   const g = $('glance');
   g.hidden = !L.length;
   g.innerHTML = `<h2 class="t">${W.glance}</h2>` + L.map((l) => {
@@ -169,7 +183,9 @@ function drawChart(o, st) {
   const Y = (h) => top + ((hi - h) / (hi - lo)) * (base - top), line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p.h).toFixed(1)}`).join(''), yw = Y(CONFIG.tide.wood).toFixed(1);
   const marks = st.tide.events(t0, t1).map((e) => {
     const cx = X(e.t), cy = Y(e.h), ty = e.type === 'high' ? Math.max(10, cy - 19) : base + 12, tx = Math.min(VW - 18, Math.max(18, cx)).toFixed(1);
-    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="var(--ink)"/><text x="${tx}" y="${ty.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600">${hhmm(e.t)}</text><text class="mid" x="${tx}" y="${(ty + 11).toFixed(1)}" text-anchor="middle" font-size="10">${m1(e.h)} m</text>`;
+    // a low water below the warning levels flashes: amber below 0.5 m, red below 0.3 m
+    const warn = e.type === 'low' ? { veryLow: 'red', low: 'amber' }[lowLevel(e.h)] : null, at = `cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}"`;
+    return `${warn ? `<g class="lowdot ${warn}"><circle class="halo" ${at} r="4"/><circle ${at} r="4"/></g>` : `<circle ${at} r="3" fill="var(--ink)"/>`}<text x="${tx}" y="${ty.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600">${hhmm(e.t)}</text><text class="mid" x="${tx}" y="${(ty + 11).toFixed(1)}" text-anchor="middle" font-size="10">${m1(e.h)} m</text>`;
   }).join('');
   geom = { t0, t1, VW, X, base, top, valueAt: (t) => { const h = st.tide.height(t); return { y: Y(h), text: `${m1(h)} m` }; } };
   box.innerHTML = `<div class="chart-in" style="width:${VW}px"><svg width="${VW}" height="${VH}" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Tide"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--water)" stop-opacity=".5"/><stop offset="1" stop-color="var(--water)" stop-opacity=".04"/></linearGradient>
@@ -289,8 +305,12 @@ function cycle(o, st) {
   // The chosen day sits in the middle, a week either side. Built from page elements, not one scaled picture,
   // so its lettering is the same size as everywhere else. The nearest new, quarter or full moon is named over its picture.
   const n = 15, d0 = dayStart(o.start), first = addDays(d0, -7);
-  const days = Array.from({ length: n }, (_, i) => { const d = addDays(first, i), ev = st.tide.events(d, addDays(d, 1)), hs = ev.filter((e) => e.type === 'high').map((e) => e.h), ls = ev.filter((e) => e.type === 'low').map((e) => e.h); return { d, range: hs.length && ls.length ? Math.max(...hs) - Math.min(...ls) : 0, phase: moonPhase(d + 12 * HOUR).phase }; });
-  const max = Math.max(...days.map((x) => x.range)), min = Math.min(...days.map((x) => x.range)), iMax = days.findIndex((x) => x.range === max), iMin = days.findIndex((x) => x.range === min);
+  const rangeOf = (d) => { const ev = (st.predicted || st.tide).events(d, addDays(d, 1)),   // the tables alone: springs and neaps are the moon's doing, not today's weather
+    hs = ev.filter((e) => e.type === 'high').map((e) => e.h), ls = ev.filter((e) => e.type === 'low').map((e) => e.h); return hs.length && ls.length ? Math.max(...hs) - Math.min(...ls) : 0; };
+  const wide = Array.from({ length: n + 6 }, (_, i) => rangeOf(addDays(first, i - 3)));   // three days beyond each end, so an edge is never mistaken for a peak
+  const days = Array.from({ length: n }, (_, i) => { const d = addDays(first, i); return { d, range: wide[i + 3], phase: moonPhase(d + 12 * HOUR).phase }; });
+  const max = Math.max(...days.map((x) => x.range)), min = Math.min(...days.map((x) => x.range));
+  const turnOf = (i, pick) => { const near = wide.slice(i, i + 7); return near.every((v) => v > 0) && near.indexOf(pick(...near)) === 3; };   // the largest (or smallest) range of the week centred on it
   let named = null;
   days.forEach((x, i) => {
     const a = moonPhase(x.d).phase, b = moonPhase(addDays(x.d, 1)).phase;
@@ -301,7 +321,7 @@ function cycle(o, st) {
   return `<div class="cyc" role="img" aria-label="${W.moon}">` + days.map((x, i) => `<div class="cyc-col${x.d === d0 ? ' sel' : ''}">
       <span class="cyc-tag${edge(i)}">${named && named.i === i ? `<em>${named.name}</em>` : ''}</span>
       <svg class="cyc-moon" viewBox="0 0 16 16">${moonPath(8, 8, 6.5, x.phase)}</svg>
-      <span class="cyc-bar"><span class="cyc-tag${edge(i)}">${i === iMax ? '<em>springs</em>' : i === iMin ? '<em>neaps</em>' : ''}</span><i style="height:${H(x.range).toFixed(0)}px"></i></span>
+      <span class="cyc-bar"><span class="cyc-tag${edge(i)}">${turnOf(i, Math.max) ? '<em>springs</em>' : turnOf(i, Math.min) ? '<em>neaps</em>' : ''}</span><i style="height:${H(x.range).toFixed(0)}px"></i></span>
       <span class="cyc-day">${shortDay(x.d + 12 * HOUR).d}</span></div>`).join('') + `</div>`;
 }
 const card = (title, big, sub = '', cls = '', extra = '') => `<section class="tile card ${cls}"><h2 class="t">${title}</h2>${extra}${big !== '' ? `<p class="big">${big}</p>` : ''}${sub ? `<p class="sub">${sub}</p>` : ''}</section>`;
@@ -330,14 +350,14 @@ function seaLine(cm) {
 }
 const tile = (title, body, say = '', cls = '') => `<section class="tile card ${cls}"><h2 class="t">${title}</h2>${body}${say ? `<p class="say">${say}</p>` : ''}</section>`;
 function drawPanels(o, st) {
-  const T = o.tide, ph = T.phases, first = ph[0].pattern;
-  const air = airBetween(st.air, o.start, o.end), uv = air?.uv, band = (v) => (v >= 11 ? 'Extreme' : v >= 8 ? 'Very high' : v >= 6 ? 'High' : v >= 3 ? 'Moderate' : 'Low');
+  const T = o.tide, ph = follow && Date.now() < o.end ? phasesBetween(st.tide, Date.now(), o.end) : T.phases, first = ph[0].pattern;
+  const air = airBetween(st.air, o.start, o.end), uv = air?.uv == null ? null : Math.round(air.uv), band = (v) => (v >= 11 ? 'Extreme' : v >= 8 ? 'Very high' : v >= 6 ? 'High' : v >= 3 ? 'Moderate' : 'Low');
   let uvSay = '';
   if (uv != null && st.air) {
     const dayEnd = addDays(dayStart(o.start), 1), rest = [];
     for (let t = floorTo(o.start, 60); t < dayEnd; t += HOUR) { const v = st.air.uv[Math.floor((t - st.air.uvT0) / HOUR)]; if (v != null) rest.push({ t, v }); }
-    const lastHigh = [...rest].reverse().find((x) => x.v >= 3);
-    uvSay = lastHigh ? `Use sun protection until ${hhmm(lastHigh.t + HOUR)}.` : `${band(Math.max(0, ...rest.map((x) => x.v)))} for the rest of the day.`;
+    const need = rest.filter((x) => Math.round(x.v) >= 3);
+    uvSay = !need.length ? 'Low for the rest of the day.' : uv >= 3 ? `Use sun protection until ${hhmm(need[need.length - 1].t + HOUR)}.` : `Use sun protection ${hhmm(need[0].t)}–${hhmm(need[need.length - 1].t + HOUR)}.`;
   }
   const uvBar = uv == null ? '' : `<div class="uvbar"><i style="left:${(Math.min(1, uv / 11) * 100).toFixed(1)}%"></i></div>`;
   // pollen on the Met Office scale: low, moderate, high, very high
@@ -351,11 +371,10 @@ function drawPanels(o, st) {
   const wv = o.wind?.waves, cm = wv ? Math.round(wv.height * 100) : null;
   const waveSay = cm == null ? '' : o.wind.whiteHorses ? 'White horses are likely.' : `The water is ${cm < 1 ? 'flat' : cm < 2 ? 'very still' : cm < 3 ? 'still' : cm < 6 ? 'slightly choppy' : cm < 10 ? 'choppy' : cm < 14 ? 'very choppy' : cm < 20 ? 'rough' : 'very rough'}.`;
   const vis = o.sky?.visibility, visSay = vis == null ? '' : `Visibility is ${vis < 1000 ? 'very poor' : vis < 4000 ? 'poor' : vis < 10000 ? 'moderate' : vis < 20000 ? 'good' : vis < 40000 ? 'very good' : 'excellent'}.`;   // the Met Office's visibility bands
-  const diff = o.sky ? o.sky.feels - o.sky.temp : 0;
-  const dR = o.sky ? Math.round(o.sky.feels) - Math.round(o.sky.temp) : 0, fr = Math.min(1, Math.abs(dR) / 8);
+  const dR = o.sky ? Math.round(o.sky.feels) - Math.round(o.sky.feelsTemp) : 0, fr = Math.min(1, Math.abs(dR) / 8);
   const feelsSay = dR < 0 ? (o.wind && o.wind.sustained >= 8 ? 'Wind is making it feel colder.' : 'It feels colder than the actual temperature.') : dR > 0 ? 'It feels warmer than the actual temperature.' : 'Similar to the actual temperature.';
   // Apple's Feels like tile: the actual temperature, then a bar from it to the felt one, with the difference on an arrow
-  const feelsBar = !o.sky || !dR ? '' : `<p class="word">Actual: ${Math.round(o.sky.temp)}°</p><div class="fbar ${dR < 0 ? 'cold' : 'hot'}" style="--f:${fr.toFixed(3)}"><i class="run"></i><i class="tick"></i><b>${dR < 0 ? '↓' : '↑'}${Math.abs(dR)}°</b></div>`;
+  const feelsBar = !o.sky || !dR ? '' : `<p class="word">Actual: ${Math.round(o.sky.feelsTemp)}°</p><div class="fbar ${dR < 0 ? 'cold' : 'hot'}" style="--f:${fr.toFixed(3)}"><i class="run"></i><i class="tick"></i><b>${dR < 0 ? '↓' : '↑'}${Math.abs(dR)}°</b></div>`;
   const d0 = dayStart(o.start), dayIso = new Date(d0 + 12 * HOUR).toISOString().slice(0, 10);
   const todays = st.events.filter((e) => e.date === dayIso), nextEv = st.events.filter((e) => e.date > dayIso).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
   const evDate = (e) => { const s = shortDay(Date.parse(e.date + 'T12:00:00Z')); return `${s.wd} ${s.d} ${s.mon}`; };
@@ -369,7 +388,19 @@ function drawPanels(o, st) {
     const word = e < 2 ? 'Calm' : e < 6 ? 'Light winds' : e < 10 ? 'Breezy' : e < 15 ? 'Quite windy' : e < 20 ? 'Windy' : e < 28 ? 'Very windy' : 'Gale-force winds';
     windSay = `${word} - sustained ${w}mph winds with ${g}mph gusts.`;
   }
-  const running = o.spills.filter((s) => runningThen(s, o)), ended = o.spills.filter((s) => !runningThen(s, o));
+  // Sewage spills: "None" is only said when the feed is fresh and holds nothing running on our stretch at this hour
+  const places = spillPlaces(o.spills, o), flagged = places.filter((p) => p.flag), away = spillPlaces(o.spillsAway, o);
+  const lower = (x) => x.charAt(0).toLowerCase() + x.slice(1);
+  const down = (k) => (!st.updated[k] ? (st.failed[k] ? 'Could not be loaded.' : 'Loading.') : stale(st, k) ? `Could not be refreshed. ${lastRead(st, k)}.` : '');
+  let sewFig = '', sewSay = '';
+  if (places.length) {
+    sewFig = flagged.length ? `<p class="word top">${pill(flagged.some((p) => p.word === 'Ongoing') ? 'Ongoing' : flagged[0].word, 'amber')}</p>` : `<p class="big">Ended</p>`;
+    sewSay = places.map((p) => esc(places.length === 1 && p.flag ? cap(p.place) : `${cap(p.place)}, ${lower(p.word)}`)).join('<br>');
+  } else if (away.length) sewSay = `${away.map((p) => esc(`${cap(p.place)}, ${lower(p.word)}.`)).join('<br>')}<br>${hourPassed(o) ? 'Was not' : 'Not'} expected to reach this row.`;
+  else if (hourPassed(o)) sewSay = 'No record for this time.';
+  else if (o.start - Date.now() > HOUR) sewSay = "Spills can't be known in advance.";
+  else if (down('overflows')) sewSay = down('overflows');
+  else sewFig = `<p class="big">None</p>`;
   // "Tide changes direction in 30 minutes" when looking at now; a clock time for any other hour
   const turnSay = (p) => { const what = p.pattern === 'low' ? 'Tide drops below the wood' : 'Tide changes direction'; return follow && p.from > Date.now() ? `${what} in ${Math.max(5, Math.round((p.from - Date.now()) / MIN / 5) * 5)} minutes` : `${what} at ${hhmm(p.from)}`; };
   const big = (x) => `<p class="big">${x}</p>`, none = st.failed.wx || st.failed.air ? W.forecastFailed : W.noForecast;   // a tile with nothing to show says so
@@ -378,7 +409,7 @@ function drawPanels(o, st) {
     const next = store.weatherSeries(o.end, store.forecastEnd(), 15).find((x) => x.rate >= CONFIG.rain.drizzle);
     const s = next && shortDay(next.t);
     const daysLeft = Math.floor((store.forecastEnd() - o.end) / (24 * HOUR));
-    rainSay = hourPassed(o) ? '' : next ? `Next expected ${dayStart(next.t) === d0 ? 'at' : s.wd} ${hhmm(floorTo(next.t, 60))}.` : daysLeft >= 1 ? `None expected in the next ${daysLeft === 1 ? 'day' : `${daysLeft} days`}.` : '';
+    rainSay = hourPassed(o) ? '' : next ? `Next expected ${dayStart(next.t) === d0 ? 'at' : next.t - d0 < 7 * 24 * HOUR ? s.wd : `${s.wd} ${s.d} ${s.mon}`} ${hhmm(floorTo(next.t, 60))}.` : daysLeft >= 1 ? `None expected in the next ${daysLeft === 1 ? 'day' : `${daysLeft} days`}.` : '';
   }
   $('pattern-slot').innerHTML =
     `<button class="tile card wide" id="pattern" type="button"><h2 class="t">${W.pattern}</h2><span class="pattern"><span class="name"><b>${esc(W.patterns[first])}</b>${ph[1] ? `<span class="turns">${ph.slice(1).map((p) => pill(turnSay(p), 'amber')).join('')}</span>` : `<small>${esc(W.patternNotes[first])}</small>`}</span><i class="more"></i></span></button>`;
@@ -391,9 +422,8 @@ function drawPanels(o, st) {
     tile(sun[0], big(hhmm(sun[1])) + sunArc(o), `${sun[2]}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
     tile('Rain', o.sky ? big(`${o.sky.rainMm < 0.05 ? (o.sky.rain ? '<0.1' : '0') : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
     tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
-    tile('Sewage spills', running.length ? `<p class="word top">${pill(running.some((s) => !s.active) ? 'Ongoing' : spillWord(running[0], o), 'amber')}</p>` : ended.some((s) => !s.active) ? big('Ended') : o.spills.length || hourPassed(o) || o.start - Date.now() > HOUR ? '' : big('None'),
-      !o.spills.length && hourPassed(o) ? 'No record for this time.' : !o.spills.length && o.start - Date.now() > HOUR ? "Spills can't be known in advance." : o.spills.map((s) => esc(`${cap(s.place)}${s.active ? (runningThen(s, o) ? '' : `, started ${ago(s.start, o.start)}, no end reported`) : runningThen(s, o) ? '' : `, ended ${ago(s.end, o.start)}`}`)).join('<br>')) +
-    tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : big('None'), todays.length ? todays.map((e) => `${e.from}–${e.to}`).join('<br>') : nextEv ? evDate(nextEv) : '') +
+    tile('Sewage spills', sewFig, sewSay) +
+    tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : down('events') ? '' : big('None'), todays.length ? todays.map(evTime).join('<br>') : nextEv ? evDate(nextEv) : down('events')) +
     `<section class="tile card wide cycle"><h2 class="t">Moon and tides</h2>${cycle(o, st)}</section>`;
   $('pattern').onclick = () => {
     // Oliver's own sheet for the pattern in force at the start of the chosen hour, whole and as supplied: never cropped
@@ -409,10 +439,10 @@ function drawPanels(o, st) {
 // ---------- where the data comes from and when each feed was last read
 function drawAbout(st) {
   const today = dayStart(Date.now());
-  const read = (k) => (st.failed[k] ? 'Could not be loaded.' : st.updated[k] ? `Last read ${st.updated[k] >= today ? hhmm(st.updated[k]) : `${shortDay(st.updated[k]).wd} ${hhmm(st.updated[k])}`}.` : 'Loading.');
+  const read = (k) => (st.failed[k] ? (st.updated[k] ? `Could not be refreshed. ${lastRead(st, k)}.` : 'Could not be loaded.') : st.updated[k] ? `Last read ${st.updated[k] >= today ? hhmm(st.updated[k]) : `${shortDay(st.updated[k]).wd} ${hhmm(st.updated[k])}`}.` : 'Loading.');
   $('about').innerHTML = `<h2 class="t">Where the data comes from</h2>
-    <p><b>Weather</b> The Met Office forecast, through Open-Meteo. ${read('wx')}</p>
-    <p><b>Tide</b> Worked out on this page from tidal constants for Sheerness (TICON-4), moved to Rochester, then corrected by the Environment Agency's live gauge at Sheerness. ${read('gauges')}</p>
+    <p><b>Weather</b> The Met Office forecast, through Open-Meteo${st.wx && st.wx.metOfficeUntil < store.forecastEnd() - HOUR ? `; after ${(({ wd, d, mon }) => `${wd} ${d} ${mon}`)(shortDay(st.wx.metOfficeUntil))} ${hhmm(st.wx.metOfficeUntil)}, Open-Meteo's own blend of forecasts` : ''}. ${read('wx')}</p>
+    <p><b>Tide</b> Worked out on this page from tidal constants for Sheerness (TICON-4) and moved to Rochester. ${st.live ? `Corrected by the Environment Agency's gauge at Sheerness: latest reading ${stamp(st.live.asOf, { start: Date.now() })}.` : `Not corrected at present: the Environment Agency's gauge at Sheerness ${st.failed.gauges ? 'could not be read' : st.updated.gauges ? 'has no recent reading' : 'is loading'}.`}</p>
     <p><b>Waves</b> Calculated on this page from the forecast wind, the stretch of open water it blows across and how fast the tide is running. No instrument measures waves on this part of the river.</p>
     <p><b>Sewage spills</b> Southern Water's storm overflow feed. ${read('overflows')}</p>
     <p><b>UV and pollen</b> Open-Meteo. ${read('air')}</p>
@@ -424,6 +454,7 @@ function drawAbout(st) {
 function draw() {
   const st = store.getState();
   if (!st.tide) return;
+  if (!follow) { const [a, b] = span(); if (!(start >= a && start < b)) follow = true; }   // a chosen hour that has dropped out of the range goes back to now
   if (follow) start = roundTo(Date.now(), 30);                 // the default time sits on the nearest half-hour
   actions = [];
   const o = store.outing(start);

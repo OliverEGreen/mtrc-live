@@ -1,13 +1,13 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261220224438';
-import { CONFIG } from './js/config.js?v=20261220224438';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220224438';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220224438';
-import { airBetween } from './js/data.js?v=20261220224438';
-import { phasesBetween, lowLevel } from './js/rules.js?v=20261220224438';
-import { W, m1, when, distance } from './ui/words.js?v=20261220224438';
-import { openWindow } from './ui/overlay.js?v=20261220224438';
-import { applyGlass } from './glass.js?v=20261220224438';
+import * as store from './js/store.js?v=20261220224539';
+import { CONFIG } from './js/config.js?v=20261220224539';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220224539';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220224539';
+import { airBetween } from './js/data.js?v=20261220224539';
+import { phasesBetween, lowLevel } from './js/rules.js?v=20261220224539';
+import { W, m1, when, distance } from './ui/words.js?v=20261220224539';
+import { openWindow } from './ui/overlay.js?v=20261220224539';
+import { applyGlass } from './glass.js?v=20261220224539';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -422,7 +422,8 @@ function seaLine(cm) {
 }
 const tile = (title, body, say = '', cls = '') => `<section class="tile card ${cls}"><h2 class="t">${title}</h2>${body}${say ? `<p class="say">${say}</p>` : ''}</section>`;
 function drawPanels(o, st) {
-  const T = o.tide, ph = follow && Date.now() < o.end ? phasesBetween(st.tide, Date.now(), o.end) : T.phases, first = ph[0].pattern;
+  const live = Date.now() < o.end && (follow || o.start <= Date.now());   // looking at the present: the pattern runs from this minute
+  const T = o.tide, ph = live ? phasesBetween(st.tide, Date.now(), o.end) : T.phases, first = ph[0].pattern;
   const air = airBetween(st.air, o.start, o.end), uv = air?.uv == null ? null : Math.round(air.uv), band = (v) => (v >= 11 ? 'Extreme' : v >= 8 ? 'Very high' : v >= 6 ? 'High' : v >= 3 ? 'Moderate' : 'Low');
   let uvSay = '';
   if (uv != null && st.air) {
@@ -473,8 +474,9 @@ function drawPanels(o, st) {
   else if (o.start - Date.now() > HOUR) sewSay = "Spills can't be known in advance.";
   else if (down('overflows')) sewSay = down('overflows');
   else sewFig = `<p class="big">None</p>`;
-  // "Tide changes direction in 30 minutes" when looking at now; a clock time for any other hour
-  const turnSay = (p) => { const what = p.pattern === 'low' ? 'Tide drops below the wood' : 'Tide changes direction'; return follow && p.from > Date.now() ? `${what} in ${Math.max(5, Math.round((p.from - Date.now()) / MIN / 5) * 5)} minutes` : `${what} at ${hhmm(p.from)}`; };
+  // "Tide changes direction in 25 minutes" (Oliver, 20 Dec 2026: better than a clock time). Counted from now when looking
+  // at the present, and from the start of the chosen hour otherwise, to the nearest five minutes.
+  const turnSay = (p) => `${p.pattern === 'low' ? 'Tide drops below the wood' : 'Tide changes direction'} in ${Math.max(5, Math.round((p.from - (live ? Date.now() : o.start)) / MIN / 5) * 5)} minutes`;
   const big = (x) => `<p class="big">${x}</p>`, none = st.failed.wx || st.failed.air ? W.forecastFailed : W.noForecast;   // a tile with nothing to show says so
   let rainSay = '';
   if (o.sky && !o.sky.rain) {

@@ -1,13 +1,13 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261220224539';
-import { CONFIG } from './js/config.js?v=20261220224539';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220224539';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220224539';
-import { airBetween } from './js/data.js?v=20261220224539';
-import { phasesBetween, lowLevel } from './js/rules.js?v=20261220224539';
-import { W, m1, when, distance } from './ui/words.js?v=20261220224539';
-import { openWindow } from './ui/overlay.js?v=20261220224539';
-import { applyGlass } from './glass.js?v=20261220224539';
+import * as store from './js/store.js?v=20261220225018';
+import { CONFIG } from './js/config.js?v=20261220225018';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220225018';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220225018';
+import { airBetween } from './js/data.js?v=20261220225018';
+import { phasesBetween, lowLevel } from './js/rules.js?v=20261220225018';
+import { W, m1, when, distance } from './ui/words.js?v=20261220225018';
+import { openWindow } from './ui/overlay.js?v=20261220225018';
+import { applyGlass } from './glass.js?v=20261220225018';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -422,8 +422,11 @@ function seaLine(cm) {
 }
 const tile = (title, body, say = '', cls = '') => `<section class="tile card ${cls}"><h2 class="t">${title}</h2>${body}${say ? `<p class="say">${say}</p>` : ''}</section>`;
 function drawPanels(o, st) {
-  const live = Date.now() < o.end && (follow || o.start <= Date.now());   // looking at the present: the pattern runs from this minute
-  const T = o.tide, ph = live ? phasesBetween(st.tide, Date.now(), o.end) : T.phases, first = ph[0].pattern;
+  // A change of pattern is only worth saying if it falls inside the rowing hour (Oliver, 20 Dec 2026: "It's only relevant
+  // information if the tide changes in the middle of your rowing hour"). So the pattern runs from the start of the hour,
+  // or from this minute once the hour is under way, and never from before the hour begins.
+  const live = Date.now() < o.end && (follow || o.start <= Date.now());   // looking at the present
+  const T = o.tide, ph = live ? phasesBetween(st.tide, Math.max(Date.now(), o.start), o.end) : T.phases, first = ph[0].pattern;
   const air = airBetween(st.air, o.start, o.end), uv = air?.uv == null ? null : Math.round(air.uv), band = (v) => (v >= 11 ? 'Extreme' : v >= 8 ? 'Very high' : v >= 6 ? 'High' : v >= 3 ? 'Moderate' : 'Low');
   let uvSay = '';
   if (uv != null && st.air) {

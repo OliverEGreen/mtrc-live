@@ -1,5 +1,5 @@
 // The shared tooltip and window. One of each for the whole product; a page never builds its own.
-import { W } from './words.js?v=20261220224539';
+import { W } from './words.js?v=20261220225018';
 
 // ---- Tooltip: names an icon-only control after the pointer has rested on it for 2 seconds. Never on focus.
 const REST = 2000;

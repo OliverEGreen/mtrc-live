@@ -122,11 +122,10 @@ function drawGlance(o) {
 }
 
 // ---------- the tide graph for the chosen day
-// The graph is drawn at its real size, two days wide with the chosen hour in the middle; the panel shows one day
-// of it and can be dragged or swiped a little either way.
-let chartFor = null;
+// The graph is drawn at its real size: one day, the chosen hour in the middle. It does not scroll, so a thumb
+// slid along it moves the reading (Oliver, 20 Dec: sideways scrolling got in the way of that).
 function drawChart(o, st) {
-  const box = $('chart'), view = box.clientWidth || 343, VW = view * 2, VH = 150, top = 30, bot = 30, base = VH - bot, mid = (o.start + o.end) / 2, t0 = mid - 24 * HOUR, t1 = mid + 24 * HOUR;
+  const box = $('chart'), VW = box.clientWidth || 343, VH = 150, top = 30, bot = 30, base = VH - bot, mid = (o.start + o.end) / 2, t0 = mid - 12 * HOUR, t1 = mid + 12 * HOUR;
   const X = (t) => ((t - t0) / (t1 - t0)) * VW;
   const xa = X(Math.max(o.start, t0)), xb = X(Math.min(o.end, t1));
   const pts = store.tideSeries(t0, t1, 10);
@@ -137,7 +136,6 @@ function drawChart(o, st) {
     return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="var(--ink)"/><text x="${tx}" y="${ty.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600">${hhmm(e.t)}</text><text class="mid" x="${tx}" y="${(ty + 11).toFixed(1)}" text-anchor="middle" font-size="10">${m1(e.h)} m</text>`;
   }).join('');
   geom = { t0, t1, VW, X, base, top, valueAt: (t) => { const h = st.tide.height(t); return { y: Y(h), text: `${m1(h)} m` }; } };
-  const keep = chartFor === o.start && box.firstElementChild ? box.scrollLeft : null;
   box.innerHTML = `<div class="chart-in" style="width:${VW}px"><svg width="${VW}" height="${VH}" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Tide"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--water)" stop-opacity=".5"/><stop offset="1" stop-color="var(--water)" stop-opacity=".04"/></linearGradient>
     <clipPath id="hr"><rect x="${xa.toFixed(1)}" y="0" width="${Math.max(0, xb - xa).toFixed(1)}" height="${VH}"/></clipPath><clipPath id="up"><rect x="0" y="0" width="${VW}" height="${yw}"/></clipPath><clipPath id="dn"><rect x="0" y="${yw}" width="${VW}" height="${VH}"/></clipPath></defs>
     <path d="${line}L${VW} ${base}L0 ${base}Z" fill="url(#g)"/>
@@ -146,12 +144,10 @@ function drawChart(o, st) {
     <path d="${line}" fill="none" stroke="var(--water)" stroke-width="2.5" stroke-linejoin="round" clip-path="url(#up)"/><path d="${line}" fill="none" stroke="var(--water)" stroke-width="2.5" stroke-linejoin="round" opacity=".4" clip-path="url(#dn)"/>
     <path d="${line}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" clip-path="url(#hr)"/>${marks}
     <g id="pinmark" opacity="0"><path id="pinline" d="" stroke="var(--ink)" stroke-width="1" opacity=".6"/><circle id="pindot" r="4.5" fill="var(--ink)"/></g></svg><div class="pin" id="pin"></div></div>`;
-  box.scrollLeft = keep ?? (VW - view) / 2;                    // a new hour starts in the middle; otherwise it stays where it was left
-  chartFor = o.start;
 }
 let pinTimer = 0;
 function pin(e) {
-  const svg = $('chart').querySelector('svg'); if (!svg || !geom?.valueAt || $('chart')._drag) return;
+  const svg = $('chart').querySelector('svg'); if (!svg || !geom?.valueAt) return;
   const r = svg.getBoundingClientRect(), fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
   const t = floorTo(geom.t0 + fx * (geom.t1 - geom.t0), 5), v = geom.valueAt(t), x = geom.X(t);
   $('pinline').setAttribute('d', `M${x.toFixed(1)} ${geom.top - 8}V${geom.base}`);
@@ -493,7 +489,7 @@ function carousel(row, pick) {
     }, 150);
   }, { passive: true });
 }
-mouseScroll($('hours'), true); mouseScroll($('days'), true); mouseScroll($('hourly'), false); mouseScroll($('chart'), false);
+mouseScroll($('hours'), true); mouseScroll($('days'), true); mouseScroll($('hourly'), false);
 carousel($('hours'), pickHour); carousel($('days'), pickDay);
 const chart = $('chart');
 chart.addEventListener('pointerdown', pin); chart.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons || e.pressure > 0) pin(e); });

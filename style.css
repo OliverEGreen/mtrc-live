@@ -526,3 +526,6 @@ html { background: linear-gradient(180deg, var(--sky-a), var(--sky-b) 52%, var(-
 :root[data-ink="dark"] { scrollbar-color: rgba(13, 27, 46, .34) transparent; }
 body { background: transparent; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+/* tide graph: fixed again, so a finger slid along it reads off the height; up and down still scrolls the page */
+#chart { overflow: hidden; cursor: default; -webkit-mask-image: none; mask-image: none; }
+#chart, .chart-in, .tide svg { touch-action: pan-y; }

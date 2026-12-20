@@ -1,12 +1,12 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=202612202140';
-import { CONFIG } from './js/config.js?v=202612202140';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=202612202140';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=202612202140';
-import { airBetween } from './js/data.js?v=202612202140';
-import { W, m1, when, distance } from './ui/words.js?v=202612202140';
-import { openWindow } from './ui/overlay.js?v=202612202140';
-import { applyGlass } from './glass.js?v=202612202140';
+import * as store from './js/store.js?v=202612202142';
+import { CONFIG } from './js/config.js?v=202612202142';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=202612202142';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=202612202142';
+import { airBetween } from './js/data.js?v=202612202142';
+import { W, m1, when, distance } from './ui/words.js?v=202612202142';
+import { openWindow } from './ui/overlay.js?v=202612202142';
+import { applyGlass } from './glass.js?v=202612202142';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -220,41 +220,6 @@ function drawHourly(o) {
   const si = cols.findIndex((c) => c.sel); if (si >= 0) $('hourly').scrollLeft = si * CW + CW / 2 - $('hourly').clientWidth / 2 + 6;
 }
 const TEMP = [[-5, '#6aa8ff'], [4, '#63c6f0'], [10, '#7fd6c0'], [16, '#b4dc6a'], [21, '#f4d548'], [27, '#f5a03c'], [33, '#e9584c']];
-function tempColour(t) {
-  if (t <= TEMP[0][0]) return TEMP[0][1];
-  for (let i = 1; i < TEMP.length; i++) if (t <= TEMP[i][0]) return mix(TEMP[i - 1][1], TEMP[i][1], (t - TEMP[i - 1][0]) / (TEMP[i][0] - TEMP[i - 1][0]));
-  return TEMP[TEMP.length - 1][1];
-}
-function drawDaily(st) {
-  const today = dayStart(Date.now());
-  const days = store.days().map((d) => ({ d, hs: Array.from({ length: 24 }, (_, h) => hourOf(d + h * HOUR)).filter(Boolean) })).filter((x) => x.hs.length);
-  const wkLo = Math.min(...days.flatMap((x) => x.hs.map((h) => h.temp))), wkHi = Math.max(...days.flatMap((x) => x.hs.map((h) => h.temp)));
-  const rows = days.map(({ d, hs }) => {
-    const name = d === today ? W.today : shortDay(d + 12 * HOUR).wd;
-    let pic, val;
-    if (view === 'wind') {
-      const top = Math.max(20, ...hs.map((h) => h.gust)), Y = (v) => 15 - (v / top) * 13, X = (k) => 2 + (k / Math.max(1, hs.length - 1)) * 92;
-      const line = hs.map((h, k) => `${k ? 'L' : 'M'}${X(k).toFixed(1)} ${Y(h.wind).toFixed(1)}`).join(''), back = [...hs.keys()].reverse().map((k) => `L${X(k).toFixed(1)} ${Y(hs[k].gust).toFixed(1)}`).join('');
-      pic = `<svg class="wide" viewBox="0 0 96 18" preserveAspectRatio="none"><rect x="26" width="44" height="18" fill="var(--ink)" opacity=".14"/><path d="${line}${back}Z" fill="#59d38c" opacity=".3"/><path d="${line}" fill="none" stroke="#3fd6c6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
-      val = `<b>${Math.round(Math.min(...hs.map((h) => h.wind)))} - ${Math.round(Math.max(...hs.map((h) => h.wind)))}</b> <span class="tint">mph</span>`;
-    } else if (view === 'rain') {
-      const bars = hs.map((h, k) => { const f = Math.min(1, h.rate / 4) * 16; return `<rect x="${k * 4}" width="3" height="18" fill="var(--ink)" opacity=".2"/>${h.rate > 0.02 ? `<rect x="${k * 4}" y="${(18 - Math.max(2.5, f)).toFixed(1)}" width="3" height="${Math.max(2.5, f).toFixed(1)}" fill="var(--rain)"/>` : ''}`; }).join('');
-      const mm = hs.reduce((a, h) => a + h.rate, 0), pop = Math.max(...hs.map((h) => h.pop));
-      pic = `<svg class="wide" viewBox="0 0 96 18" preserveAspectRatio="none">${bars}</svg>`;
-      val = mm >= 0.05 ? `${DROP}<b>${mm.toFixed(1)} mm</b>` : `<span class="tint">0 mm</span>`;
-    } else {
-      const dayH = hs.filter((_, k) => k >= 8 && k <= 18), pool = dayH.length ? dayH : hs, code = pool.map((h) => h.code).sort((a, b) => b - a)[Math.floor(pool.length / 3)];
-      const lo = Math.min(...hs.map((h) => h.temp)), hi = Math.max(...hs.map((h) => h.temp)), span = Math.max(1, wkHi - wkLo);
-      const now = d === today ? hourOf(floorTo(Date.now(), 60)) : null;
-      pic = skyIcon(code, true);
-      val = `<span class="tint lo">${Math.round(lo)}°</span><span class="range"><i style="left:${(((lo - wkLo) / span) * 100).toFixed(1)}%;width:${Math.max(6, ((hi - lo) / span) * 100).toFixed(1)}%;background:linear-gradient(90deg, ${tempColour(lo)}, ${tempColour(hi)})"></i>${now ? `<u style="left:${(((now.temp - wkLo) / span) * 100).toFixed(1)}%"></u>` : ''}</span><b class="hi">${Math.round(hi)}°</b>`;
-    }
-    return `<div class="drow v-${view}"><span class="dn">${name}</span><span class="dp">${pic}</span><span class="dv">${val}</span></div>`;
-  }).join('');
-  $('daily').innerHTML = rows;
-  $('daily').hidden = !rows;
-}
-
 // ---------- panels: one per datapoint
 const pol = (c, r, deg) => [c + r * Math.sin((deg * Math.PI) / 180), c - r * Math.cos((deg * Math.PI) / 180)];
 function rose(o) {
@@ -430,7 +395,7 @@ function draw() {
   if (follow) start = roundTo(Date.now(), 30);                 // the default time sits on the nearest half-hour
   actions = [];
   const o = store.outing(start);
-  paintSky(o); drawWhen(o); drawGlance(o); drawBoats(o); drawChart(o, st); drawHourly(o); drawDaily(st); drawPanels(o, st); drawAbout(st);
+  paintSky(o); drawWhen(o); drawGlance(o); drawBoats(o); drawChart(o, st); drawHourly(o); drawPanels(o, st); drawAbout(st);
   setTimeout(applyGlass, 0);
 }
 
@@ -451,7 +416,6 @@ $('app').innerHTML = `
       <div class="chart-head"><h2 class="t" id="cond-title"></h2><div class="seg" id="seg" role="group">${Object.entries(VIEWS).map(([k, v]) => `<button type="button" data-view="${k}" aria-label="${v[0]}"><svg viewBox="0 0 24 24">${v[2]}</svg></button>`).join('')}</div></div>
       <div class="hscroll" id="hourly"></div>
     </section>
-    <section class="tile daily" id="daily" hidden></section>
   </div>
   <div class="col"><section class="tile" id="boats" hidden></section><div class="grid" id="panels"></div></div>
   </div>

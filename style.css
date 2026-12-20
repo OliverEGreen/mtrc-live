@@ -531,3 +531,6 @@ body { background: transparent; }
 #chart, .chart-in, .tide svg { touch-action: pan-y; }
 /* the note for a significant day sits closer under its date */
 .pick .note { margin-top: -4px; }
+/* the significant-day note: a little air above it and below it */
+.pick .note { margin-top: 0; height: 20px; }
+.pick .note span { line-height: 16px; }

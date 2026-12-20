@@ -1,9 +1,9 @@
 // Turns tide, weather and light into the facts a rower needs for one outing.
 // No wording or presentation lives here: assess() returns numbers, times and plain codes.
-import { CONFIG } from './config.js?v=20261220215340';
-import { MIN, HOUR, DAY, dayStart } from './time.js?v=20261220215340';
-import { weatherAt, airBetween } from './data.js?v=20261220215340';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261220215340';
+import { CONFIG } from './config.js?v=20261220215703';
+import { MIN, HOUR, DAY, dayStart } from './time.js?v=20261220215703';
+import { weatherAt, airBetween } from './data.js?v=20261220215703';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261220215703';
 
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 export const compass = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
@@ -195,7 +195,8 @@ export function assess(start, ctx) {
   // point `along` km from the club is carried by the tide to about along − k·(h(t) − h(τ)) at time t.
   const S = CONFIG.sewage, nowMs = ctx.now ?? Date.now();
   const spills = (ctx.overflows || []).filter((o) => {
-    const relEnd = o.active ? Math.min(nowMs, o.start + S.assumeStopHours * HOUR) : o.end;   // no end reported: taken to have stopped an hour after it started, and never later than now
+    const relEnd = o.active ? Math.min(nowMs, o.start + S.assumeStopHours * HOUR) : o.end;   // no end reported: taken to run no longer than CONFIG.sewage.assumeStopHours after it started, and never later than now
+    if (o.active && start >= o.start + S.assumeStopHours * HOUR) return false;   // no end reported: not carried past 24 hours from its start
     if (start > relEnd + S.recentHours * HOUR || end < o.start) return false;
     for (let t = start; t <= end; t += 10 * MIN) {
       const hNow = tide.height(t);

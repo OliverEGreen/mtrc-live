@@ -1,12 +1,12 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261220215340';
-import { CONFIG } from './js/config.js?v=20261220215340';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220215340';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220215340';
-import { airBetween } from './js/data.js?v=20261220215340';
-import { W, m1, when, distance } from './ui/words.js?v=20261220215340';
-import { openWindow } from './ui/overlay.js?v=20261220215340';
-import { applyGlass } from './glass.js?v=20261220215340';
+import * as store from './js/store.js?v=20261220215703';
+import { CONFIG } from './js/config.js?v=20261220215703';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220215703';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220215703';
+import { airBetween } from './js/data.js?v=20261220215703';
+import { W, m1, when, distance } from './ui/words.js?v=20261220215703';
+import { openWindow } from './ui/overlay.js?v=20261220215703';
+import { applyGlass } from './glass.js?v=20261220215703';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -122,11 +122,11 @@ const visText = (m) => (m >= 1000 ? `${Math.round(m / 1000)} km` : `${Math.round
 // A spill that is running is "Ongoing" for the present hour. For a later hour all that is known is that it is running now.
 // What the feed can say about a spill at the chosen hour. It gives a start and, once one is reported, an end; it never
 // confirms that a spill is still running (across the region, records are not touched again after the start is published).
-// Oliver's rule (20 Dec 2026): with no end reported, take it to have stopped an hour after it started.
+// Oliver's rule (20 Dec 2026): with no end reported, take it to have run for no longer than 24 hours.
 //   an end before the chosen hour            -> "Ended 15h ago"
 //   an end after the chosen hour             -> "Ongoing": it was running then, and both times are known
-//   no end reported, within its first hour   -> "Started 05:29", flagged
-//   no end reported, more than an hour on    -> "Started 16h ago", not flagged: taken to have stopped
+//   no end reported, within 24 hours of start -> "Started 05:29", flagged
+//   no end reported, more than 24 hours on    -> "Started 30h ago", not flagged: taken to have stopped
 const startStamp = (s, o) => `${dayStart(s.start) === dayStart(o.start) ? '' : `${shortDay(s.start).wd} `}${hhmm(s.start)}`;
 const stoppedBy = (s) => (s.active ? s.start + CONFIG.sewage.assumeStopHours * HOUR : s.end);
 const runningThen = (s, o) => o.start < stoppedBy(s);
@@ -392,7 +392,7 @@ function drawPanels(o, st) {
     tile('Rain', o.sky ? big(`${o.sky.rainMm < 0.05 ? (o.sky.rain ? '<0.1' : '0') : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
     tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
     tile('Sewage spills', running.length ? `<p class="word top">${pill(running.some((s) => !s.active) ? 'Ongoing' : spillWord(running[0], o), 'amber')}</p>` : ended.some((s) => !s.active) ? big('Ended') : o.spills.length || hourPassed(o) || o.start - Date.now() > HOUR ? '' : big('None'),
-      !o.spills.length && hourPassed(o) ? 'No record for this time.' : !o.spills.length && o.start - Date.now() > HOUR ? "Spills can't be known in advance." : o.spills.map((s) => esc(`${cap(s.place)}${s.active ? `, started ${runningThen(s, o) ? startStamp(s, o) : `${ago(s.start, o.start)}, no end reported`}` : runningThen(s, o) ? '' : `, ended ${ago(s.end, o.start)}`}`)).join('<br>')) +
+      !o.spills.length && hourPassed(o) ? 'No record for this time.' : !o.spills.length && o.start - Date.now() > HOUR ? "Spills can't be known in advance." : o.spills.map((s) => esc(`${cap(s.place)}${s.active ? (runningThen(s, o) ? '' : `, started ${ago(s.start, o.start)}, no end reported`) : runningThen(s, o) ? '' : `, ended ${ago(s.end, o.start)}`}`)).join('<br>')) +
     tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : big('None'), todays.length ? todays.map((e) => `${e.from}–${e.to}`).join('<br>') : nextEv ? evDate(nextEv) : '') +
     `<section class="tile card wide cycle"><h2 class="t">Moon and tides</h2>${cycle(o, st)}</section>`;
   $('pattern').onclick = () => {

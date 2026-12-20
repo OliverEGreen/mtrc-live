@@ -51,9 +51,9 @@ export const W = {
   },
   // Stand-ins for the one-liners Oliver has yet to write (brief 1.11): each is a note from his own diagram (brief 1.20)
   patternNotes: {
-    in: 'Follow middle of river when rowing with the tide',
-    out: 'Follow middle of river when rowing with the tide',
-    low: 'Turn at cement works',
+    in: 'Follow middle of river when rowing with the tide.',
+    out: 'Follow middle of river when rowing with the tide.',
+    low: 'Turn at cement works.',
   },
   from: (t) => `from ${t}`,
   flow: 'Tidal flow',                              // brief 1.1 "tidal flow"
@@ -64,8 +64,8 @@ export const W = {
   sustained: 'Sustained', gust: 'Gust',            // brief 1.1 "sustained and gust"
   mph: (n) => `${n} mph`,
   vsTide: { with: 'With tide', against: 'Against tide' },   // brief 1.1 "with tide or against"
-  noForecast: 'No forecast for this time',
-  forecastFailed: 'The forecast could not be loaded',
+  noForecast: 'No forecast for this time.',
+  forecastFailed: 'The forecast could not be loaded.',
 
   sun: 'Sun',                                      // brief 1.1 "the sun sets or rises"
   light: { light: 'Light', dark: 'Dark' },         // brief 1.1 "dark or light"

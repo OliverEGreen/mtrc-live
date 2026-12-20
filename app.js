@@ -24,7 +24,8 @@ const mix3 = (P, Q, t) => P.map((c, i) => mix(c, Q[i], Math.min(1, Math.max(0, t
 const NIGHT = ['#060a17', '#0b1530', '#162446'], DUSK = ['#182247', '#3d3a63', '#8a6660'], GOLD = ['#2b5890', '#6f93be', '#c4ad98'];
 const CLEAR = ['#1a5fae', '#4a8fd2', '#93bfe6'], GREY = ['#526476', '#74879a', '#a3b1bd'];
 function paintSky(o) {
-  const mid = (o.start + o.end) / 2, alt = sunAltitude(mid, lat, lon), cloud = o.sky ? o.sky.cloud / 100 : 0.4;
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(q.get('sky') || ''), mid = m ? londonTime(+m[1], +m[2], +m[3], +m[4], +m[5]) : Date.now();   // ?sky= is for checking the looks only
+  const wNow = store.weatherSeries(mid, mid, 15)[0], alt = sunAltitude(mid, lat, lon), cloud = wNow ? wNow.cloud / 100 : 0.4;
   const day = mix3(CLEAR, GREY, cloud);
   let pal = alt <= -7 ? NIGHT : alt <= -2 ? mix3(NIGHT, DUSK, (alt + 7) / 5) : alt <= 3 ? mix3(DUSK, GOLD, (alt + 2) / 5) : alt <= 9 ? mix3(GOLD, day, (alt - 3) / 6) : day;
   if (alt > -7 && alt <= 9) pal = mix3(pal, GREY, cloud * 0.45);
@@ -44,21 +45,48 @@ function paintSky(o) {
 }
 
 // ---------- time
-const limits = () => { const d = store.days(); return [d[0], addDays(d[d.length - 1], 1) - 10 * MIN]; };
-function setStart(t, f = false) { const [a, b] = limits(); start = Math.min(b, Math.max(a, t)); follow = f; draw(); }
+const BACK = 7, AHEAD = 14;          // days either side of today that the date and time rows reach
+const span = () => { const t = dayStart(Date.now()); return [addDays(t, -BACK), addDays(t, AHEAD + 1)]; };
+const mod = (i, n) => ((i % n) + n) % n;
+function setStart(t, f = false) { const [a, b] = span(); start = a + mod(t - a, b - a); follow = f; draw(); }   // past either end it comes round again
 const sameClock = (day0) => { const p = parts(start), d = parts(day0 + 12 * HOUR); return londonTime(d.y, d.m, d.d, p.hh, p.mm); };
 const SKY = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy', 45: 'Fog', 48: 'Fog', 51: 'Drizzle', 53: 'Drizzle', 55: 'Drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain', 71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow', 80: 'Showers', 81: 'Showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Snow showers', 95: 'Thunderstorm', 96: 'Thunderstorm', 99: 'Thunderstorm' };
 
+// The date row and the time row are carousels: whatever sits in the middle is the choice. The time row is one
+// unbroken run of hours, so 23 rolls into 00 of the next day and back again.
+function centre(row, el) { if (!el) return; const a = el.getBoundingClientRect(), b = row.getBoundingClientRect(); row._auto = performance.now(); row.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2); }
+const busy = (row) => !!row._drag || (row._last > 0 && performance.now() - row._last < 220);
+// A click turns the row round to the chosen item, then the page follows.
+function glide(row, el, done) {
+  if (!el) return;
+  const a = el.getBoundingClientRect(), b = row.getBoundingClientRect(), from = row.scrollLeft, delta = a.left + a.width / 2 - (b.left + b.width / 2);
+  if (Math.abs(delta) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+  const t0 = performance.now(), ms = 280;
+  clearInterval(row._anim); row._drag = true; row.classList.add('dragging');
+  row._anim = setInterval(() => {
+    const u = Math.min(1, (performance.now() - t0) / ms);
+    row.scrollLeft = from + delta * (1 - Math.pow(1 - u, 3));
+    if (u >= 1) { clearInterval(row._anim); row._drag = false; row.classList.remove('dragging'); row._last = 0; done(); }
+  }, 16);
+}
 function drawWhen(o) {
-  const [a, b] = limits();
-  const d0 = dayStart(start), days = store.days(), today = dayStart(Date.now());
-  $('days').innerHTML = days.map((d) => { const s = shortDay(d + 12 * HOUR); return `<button class="day" type="button" data-day="${d}" aria-pressed="${d === d0}"><small>${d === today ? W.today : s.wd}</small><b>${s.d}</b></button>`; }).join('');
-  const notes = store.dayNote(d0), i = days.indexOf(d0);
-  $('note').innerHTML = notes.length ? `<span style="${i <= 1 ? 'left:0' : i >= 6 ? 'right:0' : `left:${((i + 0.5) / 8) * 100}%;transform:translateX(-50%)`}">${esc(notes.join(' · '))}</span>` : '';
-  const hSel = parts(start).hh, hNow = follow ? hSel : parts(Date.now()).hh, usual = CONFIG.session.presets.map((p) => +p.slice(0, 2));
-  $('hours').innerHTML = Array.from({ length: 24 }, (_, h) => `<button class="hour${usual.includes(h) ? ' usual' : ''}" type="button" data-hour="${h}" aria-pressed="${h === hSel}">${d0 === today && h === hNow ? W.now : String(h).padStart(2, '0')}</button>`).join('');
-  const el = $('hours').children[hSel];
-  if (el) $('hours').scrollLeft = el.offsetLeft - $('hours').clientWidth / 2 + el.offsetWidth / 2;
+  // Each row is drawn around the choice and wraps: past the last day or hour comes the first again, so neither has an end.
+  const [from, to] = span(), d0 = dayStart(start), today = dayStart(Date.now()), dayRow = $('days'), hourRow = $('hours');
+  const days = [], hours = [];
+  for (let d = from; d < to; d = addDays(d, 1)) days.push(d);
+  for (let t = from; t < to; t += HOUR) hours.push(t);
+  const sel = floorTo(start, 60), nowH = follow ? sel : floorTo(Date.now(), 60), di = Math.max(0, days.indexOf(d0)), hi = Math.max(0, hours.indexOf(sel));
+  const dayAt = dayRow.scrollLeft, hourAt = hourRow.scrollLeft, dayBusy = busy(dayRow), hourBusy = busy(hourRow);
+  let html = '';
+  for (let k = -21; k <= 21; k++) { const d = days[mod(di + k, days.length)], s = shortDay(d + 12 * HOUR); html += `<button class="day" type="button" data-day="${d}" aria-pressed="${k === 0}"><small>${d === today ? W.today : s.wd}</small><b>${s.d}</b></button>`; }
+  dayRow.innerHTML = html;
+  const notes = store.dayNote(d0);
+  $('note').innerHTML = notes.length ? `<span>${esc(notes.join(' · '))}</span>` : '';
+  html = '';
+  for (let k = -72; k <= 72; k++) { const t = hours[mod(hi + k, hours.length)]; html += `<button class="hour" type="button" data-t="${t}" aria-pressed="${k === 0}">${t === nowH ? W.now : String(parts(t).hh).padStart(2, '0')}</button>`; }
+  hourRow.innerHTML = html;
+  if (dayBusy) dayRow.scrollLeft = dayAt; else centre(dayRow, dayRow.querySelector('[aria-pressed="true"]'));
+  if (hourBusy) hourRow.scrollLeft = hourAt; else centre(hourRow, hourRow.querySelector('[aria-pressed="true"]'));
 }
 
 // ---------- conditions at a glance: only what needs attention
@@ -67,6 +95,7 @@ const act = (fn) => actions.push(fn) - 1;
 const para = (text) => { const p = document.createElement('p'); p.textContent = text; return p; };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const ago = (t, ref) => { const m = Math.max(0, Math.round((ref - t) / MIN)); return m < 60 ? `${m}m ago` : m < 48 * 60 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
+const visText = (m) => (m >= 1000 ? `${Math.round(m / 1000)} km` : `${Math.round(m / 10) * 10} m`);
 const pill = (text, kind = '') => `<span class="pill ${kind}">${esc(text)}</span>`;
 function drawGlance(o) {
   const L = [];
@@ -75,10 +104,10 @@ function drawGlance(o) {
   else if (o.tide.low === 'low') add('Tide', `Below ${CONFIG.tide.low} m`, 'amber');
   if (o.tide.atWoodOnReturn) add('The wood', 'At the wood on return', 'amber');
   if (o.wind?.whiteHorses) add('White horses', 'Likely', 'amber');
-  if (o.wind && o.wind.gust >= CONFIG.wind.gustFresh) add("It's gusty", `${Math.round(o.wind.gust)} mph`, o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : 'amber');
+  if (o.wind && o.wind.gust >= CONFIG.wind.gustFresh) add('Strong gusts are expected.', `${Math.round(o.wind.gust)} mph`, o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : 'amber');
   if (o.tide.belowWood) { const c = o.tide.woodCross[0]; add('Below the wood', c ? `${c.dir === 'falling' ? 'From' : 'Until'} ${hhmm(c.t)}` : ''); }
-  if (o.light.lightsNeeded) add('Lights are needed for night rowing', '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));
-  if (o.sky?.fog) add('Visibility', `Reduced · ${distance(o.sky.visibility)}`, 'amber');
+  if (o.light.lightsNeeded) add('Lights are needed for night rowing.', '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));
+  if (o.sky?.fog) add('Visibility', `Reduced · ${visText(o.sky.visibility)}`, 'amber');
   for (const e of o.events) add(e.title, `${e.from}–${e.to}`, '', e.detail ? act(() => openWindow({ title: e.title, body: para(e.detail) })) : -1);
   for (const s of o.spills) add(`Sewage spill · ${cap(s.place.replace(/^the /, ''))}`, s.active ? 'Ongoing' : `Ended ${ago(s.end, o.start)}`, s.active ? 'amber' : '');
   if (o.uv) add('UV', { high: 'High', veryHigh: 'Very high', extreme: 'Extreme' }[o.uv.level], 'amber');
@@ -88,42 +117,48 @@ function drawGlance(o) {
   g.hidden = !L.length;
   g.innerHTML = `<h2 class="t">${W.glance}</h2>` + L.map((l) => {
     const inner = `<span>${esc(l.text)}</span><span class="v">${l.status ? pill(l.status, l.kind) : ''}</span><i class="more${l.open >= 0 ? '' : ' none'}"></i>`;
-    return l.open >= 0 ? `<button class="line" type="button" data-open="${l.open}">${inner}</button>` : `<div class="line">${inner}</div>`;
+    return l.open >= 0 ? `<button class="line opens" type="button" data-open="${l.open}">${inner}</button>` : `<div class="line">${inner}</div>`;
   }).join('');
 }
 
 // ---------- the tide graph for the chosen day
+// The graph is drawn at its real size, two days wide with the chosen hour in the middle; the panel shows one day
+// of it and can be dragged or swiped a little either way.
+let chartFor = null;
 function drawChart(o, st) {
-  const VW = 358, VH = 172, top = 30, bot = 24, base = VH - bot, mid = (o.start + o.end) / 2, t0 = mid - 12 * HOUR, t1 = mid + 12 * HOUR;
+  const box = $('chart'), view = box.clientWidth || 343, VW = view * 2, VH = 150, top = 30, bot = 30, base = VH - bot, mid = (o.start + o.end) / 2, t0 = mid - 24 * HOUR, t1 = mid + 24 * HOUR;
   const X = (t) => ((t - t0) / (t1 - t0)) * VW;
   const xa = X(Math.max(o.start, t0)), xb = X(Math.min(o.end, t1));
   const pts = store.tideSeries(t0, t1, 10);
   const hi = Math.max(6, ...pts.map((p) => p.h)) + 0.25, lo = Math.min(0, ...pts.map((p) => p.h)) - 0.1;
   const Y = (h) => top + ((hi - h) / (hi - lo)) * (base - top), line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p.h).toFixed(1)}`).join(''), yw = Y(CONFIG.tide.wood).toFixed(1);
   const marks = st.tide.events(t0, t1).map((e) => {
-    const cx = X(e.t), cy = Y(e.h), ty = e.type === 'high' ? Math.max(18, cy - 10) : base + 17, tx = Math.min(VW - 38, Math.max(38, cx));
-    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="var(--ink)"/><text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle"><tspan font-weight="600">${hhmm(e.t)}</tspan><tspan class="mid" dx="5">${m1(e.h)} m</tspan></text>`;
+    const cx = X(e.t), cy = Y(e.h), ty = e.type === 'high' ? Math.max(10, cy - 19) : base + 12, tx = Math.min(VW - 18, Math.max(18, cx)).toFixed(1);
+    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="var(--ink)"/><text x="${tx}" y="${ty.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600">${hhmm(e.t)}</text><text class="mid" x="${tx}" y="${(ty + 11).toFixed(1)}" text-anchor="middle" font-size="10">${m1(e.h)} m</text>`;
   }).join('');
   geom = { t0, t1, VW, X, base, top, valueAt: (t) => { const h = st.tide.height(t); return { y: Y(h), text: `${m1(h)} m` }; } };
-  $('chart').innerHTML = `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Tide"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--water)" stop-opacity=".5"/><stop offset="1" stop-color="var(--water)" stop-opacity=".04"/></linearGradient>
+  const keep = chartFor === o.start && box.firstElementChild ? box.scrollLeft : null;
+  box.innerHTML = `<div class="chart-in" style="width:${VW}px"><svg width="${VW}" height="${VH}" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Tide"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--water)" stop-opacity=".5"/><stop offset="1" stop-color="var(--water)" stop-opacity=".04"/></linearGradient>
     <clipPath id="hr"><rect x="${xa.toFixed(1)}" y="0" width="${Math.max(0, xb - xa).toFixed(1)}" height="${VH}"/></clipPath><clipPath id="up"><rect x="0" y="0" width="${VW}" height="${yw}"/></clipPath><clipPath id="dn"><rect x="0" y="${yw}" width="${VW}" height="${VH}"/></clipPath></defs>
     <path d="${line}L${VW} ${base}L0 ${base}Z" fill="url(#g)"/>
-    <path d="${line}L${VW} ${base}L0 ${base}Z" fill="var(--ink)" class="slice" clip-path="url(#hr)"/>
+    <rect class="slice" x="${xa.toFixed(1)}" y="4" width="${Math.max(0, xb - xa).toFixed(1)}" height="${base - 4}" rx="4" fill="var(--ink)"/>
     <path d="M0 ${yw}H${VW}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="4 4" opacity=".8"/>
     <path d="${line}" fill="none" stroke="var(--water)" stroke-width="2.5" stroke-linejoin="round" clip-path="url(#up)"/><path d="${line}" fill="none" stroke="var(--water)" stroke-width="2.5" stroke-linejoin="round" opacity=".4" clip-path="url(#dn)"/>
     <path d="${line}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" clip-path="url(#hr)"/>${marks}
-    <g id="pinmark" opacity="0"><path id="pinline" d="" stroke="var(--ink)" stroke-width="1" opacity=".6"/><circle id="pindot" r="4.5" fill="var(--ink)"/></g></svg><div class="pin" id="pin"></div>`;
+    <g id="pinmark" opacity="0"><path id="pinline" d="" stroke="var(--ink)" stroke-width="1" opacity=".6"/><circle id="pindot" r="4.5" fill="var(--ink)"/></g></svg><div class="pin" id="pin"></div></div>`;
+  box.scrollLeft = keep ?? (VW - view) / 2;                    // a new hour starts in the middle; otherwise it stays where it was left
+  chartFor = o.start;
 }
 let pinTimer = 0;
 function pin(e) {
-  const svg = $('chart').querySelector('svg'); if (!svg || !geom?.valueAt) return;
+  const svg = $('chart').querySelector('svg'); if (!svg || !geom?.valueAt || $('chart')._drag) return;
   const r = svg.getBoundingClientRect(), fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
   const t = floorTo(geom.t0 + fx * (geom.t1 - geom.t0), 5), v = geom.valueAt(t), x = geom.X(t);
   $('pinline').setAttribute('d', `M${x.toFixed(1)} ${geom.top - 8}V${geom.base}`);
   $('pindot').setAttribute('cx', x.toFixed(1)); $('pindot').setAttribute('cy', v.y.toFixed(1));
   $('pinmark').setAttribute('opacity', '1');
   const p = $('pin'); p.textContent = `${hhmm(t)} · ${v.text}`;
-  p.style.left = `${Math.min(r.width - p.offsetWidth / 2 - 6, Math.max(p.offsetWidth / 2 + 6, (x / geom.VW) * r.width))}px`; p.classList.add('on');
+  p.style.left = `${Math.min(geom.VW - p.offsetWidth / 2 - 6, Math.max(p.offsetWidth / 2 + 6, x))}px`; p.classList.add('on');
   clearTimeout(pinTimer);
 }
 function unpin() { clearTimeout(pinTimer); pinTimer = setTimeout(() => { $('pin')?.classList.remove('on'); $('pinmark')?.setAttribute('opacity', '0'); }, 1800); }
@@ -132,9 +167,9 @@ function unpin() { clearTimeout(pinTimer); pinTimer = setTimeout(() => { $('pin'
 // a title with what is shown beneath it, three icons to switch between sky, rain and wind,
 // hourly columns, then one row a day whose picture changes with the view.
 const VIEWS = {
-  sky: ['Conditions', 'Temperature (°C)', '<path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.57A5.3 5.3 0 0 0 7 9.6 4.2 4.2 0 0 0 7.5 18z"/>'],
-  rain: ['Precipitation', 'Intensity · Chance of Rain', '<path d="M12 3.5C12 3.5 6 10.4 6 14.6a6 6 0 0 0 12 0C18 10.4 12 3.5 12 3.5z"/>'],
-  wind: ['Wind', 'Speed (mph) · Gusts', '<path d="M3 9h10.2a2.4 2.4 0 1 0-2.4-2.4M3 13h14.6a2.4 2.4 0 1 1-2.4 2.4M3 17h6.5"/>'],
+  sky: ['Conditions', 'Sky and temperature each hour', '<path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.57A5.3 5.3 0 0 0 7 9.6 4.2 4.2 0 0 0 7.5 18z"/>'],
+  rain: ['Precipitation', 'Rainfall each hour', '<path d="M12 3.5C12 3.5 6 10.4 6 14.6a6 6 0 0 0 12 0C18 10.4 12 3.5 12 3.5z"/>'],
+  wind: ['Wind', 'Sustained wind speeds', '<path d="M3 9h10.2a2.4 2.4 0 1 0-2.4-2.4M3 13h14.6a2.4 2.4 0 1 1-2.4 2.4M3 17h6.5"/>'],
 };
 const CLOUD = 'M6.6 17.5h10.3a4.1 4.1 0 0 0 .6-8.16A5.7 5.7 0 0 0 6.2 8.6a4.5 4.5 0 0 0 .4 8.9z';
 function skyIcon(code, day) {
@@ -177,7 +212,7 @@ function drawHourly(o) {
     let mid, foot = '';
     if (c.sun) { mid = sunPic(c.kind); foot = view === 'sky' ? `<span class="sunl">${c.kind}</span>` : view === 'rain' ? `<span class="dimt">${c.kind}</span>` : ''; if (view === 'wind') mid = `<span class="wsun">${sunPic(c.kind)}</span>`; }
     else if (view === 'sky') { mid = skyIcon(c.h.code, sunAltitude(c.t + 30 * MIN, lat, lon) > -0.833); foot = `${Math.round(c.h.temp)}°`; }
-    else if (view === 'rain') { const f = Math.min(1, c.h.rate / 4); mid = `<span class="cap"><i style="height:${(f * 100).toFixed(0)}%"></i></span>`; foot = c.h.pop >= 5 && c.h.rate > 0.02 || c.h.pop >= 30 ? `<span class="pct">${DROP}${c.h.pop}%</span>` : `<span class="dimt">${c.h.pop}%</span>`; }
+    else if (view === 'rain') { const f = Math.min(1, c.h.rate / 4); mid = `<span class="cap"><i style="height:${(f * 100).toFixed(0)}%"></i></span>`; foot = c.h.rate >= 0.05 ? `<span class="pct">${Math.max(0.1, c.h.rate).toFixed(1)} mm</span>` : `<span class="dimt">0 mm</span>`; }
     else { mid = `<span class="wnum">${Math.round(c.h.wind)}<small>mph</small></span>`; }
     return `<div class="hcol${view === 'wind' ? ' w' : ''}${c.h && !c.sel && c.t < sel ? ' past' : ''}"><span class="hl">${c.label}</span><span class="hm">${mid}</span>${view === 'wind' ? '' : `<span class="hf">${foot}</span>`}</div>`;
   }).join('') + `</div>${strip}`;
@@ -205,7 +240,7 @@ function drawDaily(st) {
       const bars = hs.map((h, k) => { const f = Math.min(1, h.rate / 4) * 16; return `<rect x="${k * 4}" width="3" height="18" fill="var(--ink)" opacity=".2"/>${h.rate > 0.02 ? `<rect x="${k * 4}" y="${(18 - Math.max(2.5, f)).toFixed(1)}" width="3" height="${Math.max(2.5, f).toFixed(1)}" fill="var(--rain)"/>` : ''}`; }).join('');
       const mm = hs.reduce((a, h) => a + h.rate, 0), pop = Math.max(...hs.map((h) => h.pop));
       pic = `<svg class="wide" viewBox="0 0 96 18" preserveAspectRatio="none">${bars}</svg>`;
-      val = `<span class="tint amt">${mm < 0.05 ? '0' : mm.toFixed(1)} mm</span>${mm >= 0.05 ? `${DROP}<b>${pop}%</b>` : `<span class="tint">${pop}%</span>`}`;
+      val = mm >= 0.05 ? `${DROP}<b>${mm.toFixed(1)} mm</b>` : `<span class="tint">0 mm</span>`;
     } else {
       const dayH = hs.filter((_, k) => k >= 8 && k <= 18), pool = dayH.length ? dayH : hs, code = pool.map((h) => h.code).sort((a, b) => b - a)[Math.floor(pool.length / 3)];
       const lo = Math.min(...hs.map((h) => h.temp)), hi = Math.max(...hs.map((h) => h.temp)), span = Math.max(1, wkHi - wkLo);
@@ -225,19 +260,19 @@ function rose(o) {
   const S = 120, c = 60, R = 51;
   let fine = '', strong = '';
   for (let a = 0; a < 360; a += 3) {
-    if (a % 90 <= 6 || a % 90 >= 84) continue;                // the letters sit in the ring
+    if (a % 90 <= 9 || a % 90 >= 81) continue;                // the letters sit in the ring
     const [x1, y1] = pol(c, R, a), [x2, y2] = pol(c, R - 5.5, a), d = `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`;
     if (a % 30 === 0) strong += d; else fine += d;
   }
   const ticks = `<path d="${fine}" opacity=".3"/><path d="${strong}" opacity=".7"/>`;
-  const letters = [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([t, a]) => { const [x, y] = pol(c, R - 2.8, a); return `<text x="${x.toFixed(1)}" y="${(y + 3.4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--ink)" opacity=".62">${t}</text>`; }).join('');
+  const letters = [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([t, a]) => { const [x, y] = pol(c, R - 2.8, a); return `<text x="${x.toFixed(1)}" y="${(y + 4.2).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="var(--ink)" opacity=".92">${t}</text>`; }).join('');
   if (!o.wind) return `<svg class="rose" viewBox="0 0 ${S} ${S}" role="img" aria-label="${W.wind}"><g stroke="var(--ink)" stroke-width=".9" fill="none">${ticks}</g>${letters}</svg>`;
   const from = o.wind.dir, to = from + 180, [dx, dy] = pol(c, 46.5, from), [ix, iy] = pol(c, 28, from), [ox, oy] = pol(c, 27, to), [hx, hy] = pol(c, 48, to);
   return `<svg class="rose" viewBox="0 0 ${S} ${S}" role="img" aria-label="${W.wind}"><g stroke="var(--ink)" stroke-width=".9" fill="none">${ticks}</g>${letters}
     <circle cx="${c}" cy="${c}" r="27" fill="var(--pit)"/>
     <g stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${dx.toFixed(1)} ${dy.toFixed(1)}L${ix.toFixed(1)} ${iy.toFixed(1)}M${ox.toFixed(1)} ${oy.toFixed(1)}L${hx.toFixed(1)} ${hy.toFixed(1)}"/><path transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${to})" d="M-5 7.2L0 0L5 7.2"/></g>
     <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="4.6" fill="var(--ink)"/>
-    <text x="${c}" y="${c - 1}" text-anchor="middle" font-size="20" font-weight="700" fill="var(--ink)">${Math.round(o.wind.sustained)}</text><text x="${c}" y="${c + 14}" text-anchor="middle" font-size="13.5" fill="var(--ink)">mph</text></svg>`;
+    <text x="${c}" y="${c - 1}" text-anchor="middle" font-size="18.2" font-weight="700" fill="var(--ink)">${Math.round(o.wind.sustained)}</text><text x="${c}" y="${c + 13}" text-anchor="middle" font-size="12.9" fill="var(--ink)">mph</text></svg>`;
 }
 function sunArc(o) {
   const VW = 170, VH = 58, mid = 30, A = 17, t0 = dayStart(o.start), t1 = addDays(t0, 1), noon = (o.light.sunrise + o.light.sunset) / 2;
@@ -254,8 +289,9 @@ function moonPath(cx, cy, r, phase) {
   return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--moon-dark)"/><path d="M${cx} ${cy - r}A${r} ${r} 0 0 ${waxing ? 1 : 0} ${cx} ${cy + r}A${rx} ${r} 0 0 ${(k > 0) === waxing ? 0 : 1} ${cx} ${cy - r}Z" fill="var(--moon-lit)"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--moon-edge)" stroke-width=".8"/>`;
 }
 function cycle(o, st) {
-  // the chosen day sits in the middle, a week either side; the nearest new, quarter or full moon is named above its picture
-  const VW = 358, VH = 120, n = 15, cw = VW / n, d0 = dayStart(o.start), first = addDays(d0, -7), base = 100, my = 26;
+  // The chosen day sits in the middle, a week either side. Built from page elements, not one scaled picture,
+  // so its lettering is the same size as everywhere else. The nearest new, quarter or full moon is named over its picture.
+  const n = 15, d0 = dayStart(o.start), first = addDays(d0, -7);
   const days = Array.from({ length: n }, (_, i) => { const d = addDays(first, i), ev = st.tide.events(d, addDays(d, 1)), hs = ev.filter((e) => e.type === 'high').map((e) => e.h), ls = ev.filter((e) => e.type === 'low').map((e) => e.h); return { d, range: hs.length && ls.length ? Math.max(...hs) - Math.min(...ls) : 0, phase: moonPhase(d + 12 * HOUR).phase }; });
   const max = Math.max(...days.map((x) => x.range)), min = Math.min(...days.map((x) => x.range)), iMax = days.findIndex((x) => x.range === max), iMin = days.findIndex((x) => x.range === min);
   let named = null;
@@ -264,19 +300,17 @@ function cycle(o, st) {
     const name = a > 0.9 && b < 0.1 ? 'New moon' : a < 0.25 && b >= 0.25 ? 'First quarter' : a < 0.5 && b >= 0.5 ? 'Full moon' : a < 0.75 && b >= 0.75 ? 'Last quarter' : '';
     if (name && (!named || Math.abs(i - 7) <= Math.abs(named.i - 7))) named = { i, name };
   });
-  const H = (r) => 8 + ((r - 2.6) / (6.4 - 2.6)) * 40;
-  return `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${W.moon}">` + days.map((x, i) => {
-    const cx = (i + 0.5) * cw, h = Math.max(6, H(x.range)), sel = x.d === d0;
-    return moonPath(+cx.toFixed(1), my, 6.5, x.phase) + `<rect x="${(cx - 5.5).toFixed(1)}" y="${(base - h).toFixed(1)}" width="11" height="${h.toFixed(1)}" rx="5.5" fill="var(${sel ? '--ink' : '--water'})" opacity="${sel ? 1 : 0.55}"/>` +
-      `<text x="${cx.toFixed(1)}" y="${VH - 4}" text-anchor="middle" font-size="11" font-weight="${sel ? 600 : 400}" fill="var(--ink)" opacity="${sel ? 1 : 0.5}">${shortDay(x.d + 12 * HOUR).d}</text>` +
-      (named && named.i === i ? `<text x="${Math.min(VW - 36, Math.max(36, cx)).toFixed(1)}" y="${my - 14}" text-anchor="middle" font-size="11" fill="var(--ink)" opacity=".72">${named.name}</text>` : '') +
-      (i === iMax ? `<text x="${Math.min(VW - 22, Math.max(22, cx)).toFixed(1)}" y="${(base - h - 6).toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--ink)" opacity=".72">springs</text>` : '') +
-      (i === iMin ? `<text x="${Math.min(VW - 18, Math.max(18, cx)).toFixed(1)}" y="${(base - h - 6).toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--ink)" opacity=".72">neaps</text>` : '');
-  }).join('') + `</svg>`;
+  const H = (r) => Math.max(6, 8 + ((r - 2.6) / (6.4 - 2.6)) * 40), edge = (i) => (i < 2 ? ' at-start' : i > n - 3 ? ' at-end' : '');
+  return `<div class="cyc" role="img" aria-label="${W.moon}">` + days.map((x, i) => `<div class="cyc-col${x.d === d0 ? ' sel' : ''}">
+      <span class="cyc-tag${edge(i)}">${named && named.i === i ? `<em>${named.name}</em>` : ''}</span>
+      <svg class="cyc-moon" viewBox="0 0 16 16">${moonPath(8, 8, 6.5, x.phase)}</svg>
+      <span class="cyc-bar"><span class="cyc-tag${edge(i)}">${i === iMax ? '<em>springs</em>' : i === iMin ? '<em>neaps</em>' : ''}</span><i style="height:${H(x.range).toFixed(0)}px"></i></span>
+      <span class="cyc-day">${shortDay(x.d + 12 * HOUR).d}</span></div>`).join('') + `</div>`;
 }
 const card = (title, big, sub = '', cls = '', extra = '') => `<section class="tile card ${cls}"><h2 class="t">${title}</h2>${extra}${big !== '' ? `<p class="big">${big}</p>` : ''}${sub ? `<p class="sub">${sub}</p>` : ''}</section>`;
-// The route, the club (dot) up to Wouldham, north up, traced from the mapped river
-const ROUTE = `<svg class="route" viewBox="0 0 40 40" role="img" aria-label="Route"><path d="M9.8 37.0L11.0 35.9L11.2 34.2L10.5 32.4L10.0 30.6L8.8 29.4L7.5 28.3L6.5 26.8L6.3 25.1L6.3 22.4L6.2 20.7L6.8 19.1L8.2 17.9L9.5 17.1L11.0 16.0L12.5 15.0L13.9 13.9L15.3 12.5L16.6 11.3L17.8 10.3L20.2 9.4L22.0 9.0L23.4 8.4L24.8 6.6L25.6 5.1L27.8 3.6L29.8 3.5L31.5 3.6L33.8 3.0" fill="none" stroke="var(--water)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="33.8" cy="3.0" r="2.6" fill="var(--ink)"/></svg>`;
+// The river either side of the club (the dot), north up and 4 km to each edge, traced from OpenStreetMap's centreline.
+// It sits beside the compass at the same size, so the wind's line can be laid against the river's.
+const RIVER = `<svg class="rivermap" viewBox="0 0 100 100" role="img" aria-label="The river either side of the club"><path d="M19.7 106.0L17.9 103.3L17.7 98.5L16.7 97.5L14.9 96.6L14.4 95.7L14.6 95.0L15.6 94.2L20.3 92.6L21.1 91.7L21.5 90.4L21.4 89.1L19.7 84.6L16.4 81.7L15.5 80.4L15.1 78.6L15.0 72.9L16.0 70.1L23.6 64.9L29.4 59.4L31.0 58.5L36.9 56.8L37.8 56.0L39.7 52.7L42.4 50.8L47.0 50.7L50.0 50.0L52.2 47.6L53.1 46.1L53.4 44.8L53.4 41.5L54.3 38.6L57.6 35.3L58.7 34.9L62.1 30.8L63.3 29.8L65.5 29.7L67.3 30.5L68.8 33.4L70.6 40.0L72.3 42.2L74.4 43.2" fill="none" stroke="var(--water)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="50" r="5" fill="var(--pit)"/><circle cx="50" cy="50" r="3.2" fill="var(--ink)"/></svg>`;
 const BOAT = { single: [44, [36]], double: [54, [29, 43]], quad: [66, [16, 29, 43, 56]] };
 // A sculling boat from above: a slim shell, a head for each rower and a pair of sculls with blades.
 function boatIcon(cls) {
@@ -318,8 +352,8 @@ function drawPanels(o, st) {
   else if (pl.lv === 0) { const rest = airBetween(st.air, o.start, addDays(dayStart(o.start), 1) - 1); if (rest && pollenLevel(rest).lv === 0) pollenSay = 'Low for the rest of the day.'; }
   const pollenBar = pl.lv < 0 ? '' : `<div class="uvbar pollen"><i style="left:${((pl.lv + 0.5) / 4 * 100).toFixed(1)}%"></i></div>`;
   const wv = o.wind?.waves, cm = wv ? Math.round(wv.height * 100) : null;
-  const waveSay = cm == null ? '' : o.wind.whiteHorses ? 'White horses are likely' : cm < 4 ? 'The water is still' : cm < 12 ? 'The water is choppy' : 'The water is rough';
-  const vis = o.sky?.visibility, visSay = vis == null ? '' : vis < 4000 ? 'Visibility is poor' : vis < 10000 ? 'Visibility is normal' : 'Visibility is good';
+  const waveSay = cm == null ? '' : o.wind.whiteHorses ? 'White horses are likely.' : `The water is ${cm < 1 ? 'flat' : cm < 3 ? 'very still' : cm < 4 ? 'still' : cm < 7 ? 'slightly choppy' : cm < 10 ? 'choppy' : cm < 12 ? 'very choppy' : cm < 18 ? 'rough' : 'very rough'}.`;
+  const vis = o.sky?.visibility, visSay = vis == null ? '' : `Visibility is ${vis < 1000 ? 'very poor' : vis < 4000 ? 'poor' : vis < 10000 ? 'moderate' : vis < 20000 ? 'good' : vis < 40000 ? 'very good' : 'excellent'}.`;   // the Met Office's visibility bands
   const diff = o.sky ? o.sky.feels - o.sky.temp : 0;
   const dR = o.sky ? Math.round(o.sky.feels) - Math.round(o.sky.temp) : 0, fr = Math.min(1, Math.abs(dR) / 8);
   const feelsSay = dR < 0 ? 'Wind is making it feel colder.' : dR > 0 ? 'It feels warmer than the actual temperature.' : 'Similar to the actual temperature.';
@@ -333,12 +367,14 @@ function drawPanels(o, st) {
   // Oliver's sentence: "Quite windy - sustained 12mph winds with 24mph gusts." Only "Quite windy" is his so far; other strengths open without a word.
   let windSay = '';
   if (o.wind) {
-    const w = Math.round(o.wind.sustained), g = Math.round(o.wind.gust), C = CONFIG.wind;
-    const quite = (o.wind.gust >= C.gustFresh || o.wind.sustained >= C.fresh) && o.wind.gust < C.gustStrong && o.wind.sustained < C.strong;
-    windSay = `${quite ? 'Quite windy - sustained' : 'Sustained'} ${w}mph winds with ${g}mph gusts.`;
+    const w = Math.round(o.wind.sustained), g = Math.round(o.wind.gust), e = Math.max(o.wind.sustained, o.wind.gust / 2);
+    const word = e < 2 ? 'Calm' : e < 6 ? 'Light winds' : e < 10 ? 'Breezy' : e < 15 ? 'Quite windy' : e < 20 ? 'Windy' : e < 28 ? 'Very windy' : 'Gale-force winds';
+    windSay = `${word} - sustained ${w}mph winds with ${g}mph gusts.`;
   }
   const running = o.spills.filter((s) => s.active), ended = o.spills.filter((s) => !s.active);
-  const big = (x) => `<p class="big">${x}</p>`;
+  // "Tide changes direction in 30 minutes" when looking at now; a clock time for any other hour
+  const turnSay = (p) => { const what = p.pattern === 'low' ? 'Tide drops below the wood' : 'Tide changes direction'; return follow && p.from > Date.now() ? `${what} in ${Math.max(5, Math.round((p.from - Date.now()) / MIN / 5) * 5)} minutes` : `${what} at ${hhmm(p.from)}`; };
+  const big = (x) => `<p class="big">${x}</p>`, none = st.failed.wx || st.failed.air ? W.forecastFailed : W.noForecast;   // a tile with nothing to show says so
   let rainSay = '';
   if (o.sky && !o.sky.rain) {
     const next = store.weatherSeries(o.end, store.forecastEnd(), 15).find((x) => x.rate >= CONFIG.rain.drizzle);
@@ -346,25 +382,42 @@ function drawPanels(o, st) {
     rainSay = next ? `Next expected ${dayStart(next.t) === d0 ? 'at' : s.wd} ${hhmm(floorTo(next.t, 60))}.` : 'None expected this week.';
   }
   $('pattern-slot').innerHTML =
-    `<button class="tile card wide" id="pattern" type="button"><h2 class="t">${W.pattern}</h2><span class="pattern"><span class="name"><b>${esc(W.patterns[first])}</b><small>${esc(ph[1] ? `${W.patterns[ph[1].pattern]} ${W.from(hhmm(ph[1].from))}` : W.patternNotes[first])}</small></span><i class="more"></i></span></button>`;
+    `<button class="tile card wide" id="pattern" type="button"><h2 class="t">${W.pattern}</h2><span class="pattern"><span class="name"><b>${esc(W.patterns[first])}</b>${ph[1] ? `<span class="turns">${ph.slice(1).map((p) => pill(turnSay(p), 'amber')).join('')}</span>` : `<small>${esc(W.patternNotes[first])}</small>`}</span><i class="more"></i></span></button>`;
   $('panels').innerHTML =
-    `<section class="tile card windt"><h2 class="t">${W.wind}</h2>${ROUTE}${rose(o)}${o.wind ? `<p class="fact">${windSay}</p>${o.wind.vsTide === 'against' ? `<p class="fact">${pill('Against the tide', 'amber')}</p>` : o.wind.vsTide === 'with' ? `<p class="say">With the tide</p>` : ''}` : `<p class="say">${st.failed.wx ? W.forecastFailed : W.noForecast}</p>`}</section>` +
-    tile('Waves', big(cm == null ? '–' : `${cm} cm`) + (cm == null ? '' : seaLine(cm)), waveSay) +
-    tile('Feels like', big(o.sky ? `${Math.round(o.sky.feels)}°` : '–') + feelsBar, o.sky ? feelsSay : '') +
-    tile('Visibility', big(vis == null ? '–' : vis >= 10000 ? `${Math.round(vis / 1000)} km` : distance(vis)), visSay) +
-    tile('UV index', big(uv == null ? '–' : `${Math.round(uv)}`) + (uv == null ? '' : `<p class="word">${band(uv)}</p>${uvBar}`), uvSay) +
+    `<section class="tile card windt"><h2 class="t">${W.wind}</h2><div class="windpair">${rose(o)}${RIVER}</div>${o.wind ? `<p class="fact">${windSay}</p>${o.wind.vsTide === 'against' ? `<p class="fact">${pill('The wind is moving against the tide.', 'amber')}</p>` : o.wind.vsTide === 'with' ? `<p class="say">The wind is moving with the tide.</p>` : ''}` : `<p class="say">${st.failed.wx ? W.forecastFailed : W.noForecast}</p>`}</section>` +
+    tile('Waves', cm == null ? '' : big(`${cm} cm`) + seaLine(cm), cm == null ? none : waveSay) +
+    tile('Feels like', o.sky ? big(`${Math.round(o.sky.feels)}°`) + feelsBar : '', o.sky ? feelsSay : none) +
+    tile('Visibility', vis == null ? '' : big(visText(vis)), vis == null ? none : visSay) +
+    tile('UV index', uv == null ? '' : big(`${Math.round(uv)}`) + `<p class="word">${band(uv)}</p>${uvBar}`, uv == null ? none : uvSay) +
     tile(before ? 'Sunrise' : 'Sunset', big(hhmm(before ? o.light.sunrise : o.light.sunset)) + sunArc(o), `${before ? `Sunset: ${hhmm(o.light.sunset)}` : `Sunrise: ${hhmm(o.light.sunrise)}`}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
-    tile('Rain', big(o.sky ? `${o.sky.rainMm < 0.05 ? (o.sky.rain ? '<0.1' : '0') : o.sky.rainMm.toFixed(1)} mm` : '–'), o.sky?.rain ? W.rain[o.sky.rain] : rainSay) +
-    tile('Pollen', big(pl.lv < 0 ? '–' : POLLEN[pl.lv]) + pollenBar, pollenSay) +
-    tile('Sewage spills', `<p class="word top">${running.length ? pill('Ongoing', 'amber') : ended.length ? 'Ended' : 'None'}</p>`, [...running.map((s) => esc(cap(s.place))), ...ended.map((s) => esc(`${cap(s.place)}, ended ${ago(s.end, o.start)}`))].join('<br>')) +
-    tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : `<p class="word top">None</p>`, todays.length ? todays.map((e) => `${e.from}–${e.to}`).join('<br>') : nextEv ? evDate(nextEv) : '') +
-    `<section class="tile card wide cycle"><h2 class="t">Moon and tides<small>${moonName(o.moon.phase)}</small></h2>${cycle(o, st)}</section>`;
+    tile('Rain', o.sky ? big(`${o.sky.rainMm < 0.05 ? (o.sky.rain ? '<0.1' : '0') : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
+    tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
+    tile('Sewage spills', running.length ? `<p class="word top">${pill('Ongoing', 'amber')}</p>` : big(ended.length ? 'Ended' : 'None'), [...running.map((s) => esc(cap(s.place))), ...ended.map((s) => esc(`${cap(s.place)}, ended ${ago(s.end, o.start)}`))].join('<br>')) +
+    tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : big('None'), todays.length ? todays.map((e) => `${e.from}–${e.to}`).join('<br>') : nextEv ? evDate(nextEv) : '') +
+    `<section class="tile card wide cycle"><h2 class="t">Moon and tides</h2>${cycle(o, st)}</section>`;
   $('pattern').onclick = () => {
-    const box = document.createElement('div');
-    // Oliver's own diagrams; the window shows the map and leaves out the sheet's heading and footer
-    for (const p of ph) { const fig = document.createElement('div'); fig.className = 'chart'; const img = new Image(); img.alt = W.patterns[p.pattern]; img.src = `./assets/club/pattern-${{ in: 'tide-coming-in', out: 'tide-going-out', low: 'low-water' }[p.pattern]}.webp`; fig.append(img); box.append(fig); }
-    openWindow({ title: ph.map((p) => W.patterns[p.pattern]).join(', '), body: box });
+    // Oliver's own sheet for the pattern in force at the start of the chosen hour, whole and as supplied: never cropped
+    const img = new Image();
+    img.className = 'sheet'; img.alt = W.patterns[first];
+    img.src = `./assets/club/pattern-${{ in: 'tide-coming-in', out: 'tide-going-out', low: 'low-water' }[first]}.webp`;
+    openWindow({ title: W.patterns[first], body: img });
   };
+
+
+}
+
+// ---------- where the data comes from and when each feed was last read
+function drawAbout(st) {
+  const today = dayStart(Date.now());
+  const read = (k) => (st.failed[k] ? 'Could not be loaded.' : st.updated[k] ? `Last read ${st.updated[k] >= today ? hhmm(st.updated[k]) : `${shortDay(st.updated[k]).wd} ${hhmm(st.updated[k])}`}.` : 'Loading.');
+  $('about').innerHTML = `<h2 class="t">Where the data comes from</h2>
+    <p><b>Weather</b> The Met Office forecast, through Open-Meteo. ${read('wx')}</p>
+    <p><b>Tide</b> Worked out on this page from tidal constants for Sheerness (TICON-4), moved to Rochester, then corrected by the Environment Agency's live gauge at Sheerness. ${read('gauges')}</p>
+    <p><b>Waves</b> Calculated on this page from the forecast wind, the stretch of open water it blows across and how fast the tide is running. No instrument measures waves on this part of the river.</p>
+    <p><b>Sewage spills</b> Southern Water's storm overflow feed. ${read('overflows')}</p>
+    <p><b>UV and pollen</b> Open-Meteo. ${read('air')}</p>
+    <p>River outline © OpenStreetMap contributors. Bank holidays from GOV.UK. Contains Environment Agency data under the Open Government Licence.</p>
+    <a class="contact" href="https://olliegreen.info" target="_blank" rel="noopener">Contact</a>`;
 }
 
 // ---------- everything
@@ -374,17 +427,17 @@ function draw() {
   if (follow) start = roundTo(Date.now(), 30);                 // the default time sits on the nearest half-hour
   actions = [];
   const o = store.outing(start);
-  paintSky(o); drawWhen(o); drawGlance(o); drawBoats(o); drawChart(o, st); drawHourly(o); drawDaily(st); drawPanels(o, st);
+  paintSky(o); drawWhen(o); drawGlance(o); drawBoats(o); drawChart(o, st); drawHourly(o); drawDaily(st); drawPanels(o, st); drawAbout(st);
   setTimeout(applyGlass, 0);
 }
 
 $('app').innerHTML = `
   <h1 class="title">MTRC Live</h1>
   <div class="pick"><div class="pick-in">
-    <div class="days" id="days" role="group" aria-label="${W.dayGroup}"></div>
+    <div class="rowwrap"><button class="nav" type="button" data-row="days" data-dir="-1" aria-label="Earlier day"><svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><div class="days" id="days" role="group" aria-label="${W.dayGroup}"></div><button class="nav" type="button" data-row="days" data-dir="1" aria-label="Later day"><svg viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>
     <div class="note" id="note"></div>
     <hr class="sep">
-    <div class="hours" id="hours" role="group" aria-label="${W.hourGroup}"></div>
+    <div class="rowwrap"><button class="nav" type="button" data-row="hours" data-dir="-1" aria-label="Earlier hour"><svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><div class="hours" id="hours" role="group" aria-label="${W.hourGroup}"></div><button class="nav" type="button" data-row="hours" data-dir="1" aria-label="Later hour"><svg viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>
   </div></div>
   <div class="board">
   <div class="col">
@@ -398,29 +451,50 @@ $('app').innerHTML = `
     <section class="tile daily" id="daily" hidden></section>
   </div>
   <div class="col"><section class="tile" id="boats" hidden></section><div class="grid" id="panels"></div></div>
-  </div>`;
+  </div>
+  <footer class="about" id="about"></footer>`;
 
-$('days').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) setStart(sameClock(+b.dataset.day)); };
-$('hours').onclick = (e) => {
-  const b = e.target.closest('[data-hour]'); if (!b) return;
-  const p = parts(dayStart(start) + 12 * HOUR);
-  if (b.textContent === W.now) setStart(roundTo(Date.now(), 30), true); else setStart(londonTime(p.y, p.m, p.d, +b.dataset.hour, 0));
+$('days').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) glide($('days'), b, () => pickDay(b)); };
+const pickHour = (b) => { if (b.textContent === W.now) setStart(roundTo(Date.now(), 30), true); else setStart(+b.dataset.t); };
+const pickDay = (b) => setStart(sameClock(+b.dataset.day));
+$('hours').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) glide($('hours'), b, () => pickHour(b)); };
+for (const b of document.querySelectorAll('.nav')) b.onclick = () => {
+  const row = $(b.dataset.row), cur = row.querySelector('[aria-pressed="true"]'), next = +b.dataset.dir > 0 ? cur?.nextElementSibling : cur?.previousElementSibling;
+  if (next && !row._drag) glide(row, next, () => (b.dataset.row === 'days' ? pickDay(next) : pickHour(next)));
 };
 $('seg').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; draw(); } };
 $('glance').onclick = (e) => { const b = e.target.closest('[data-open]'); if (b) actions[+b.dataset.open](); };
 function mouseScroll(el, wheel) {
-  let down = null, moved = false;
+  let down = null, moved = false, wheeling = 0;
   el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && !e.button) { down = { x: e.clientX, left: el.scrollLeft }; moved = false; } });
-  window.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - down.x; if (Math.abs(dx) > 4) { moved = true; el.classList.add('dragging'); } if (moved) el.scrollLeft = down.left - dx; });
-  window.addEventListener('pointerup', () => { if (!down) return; down = null; el.classList.remove('dragging'); setTimeout(() => { moved = false; }, 0); });
+  window.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - down.x; if (Math.abs(dx) > 4 && !moved) { moved = true; el._drag = true; el.classList.add('dragging'); } if (moved) el.scrollLeft = down.left - dx; });
+  window.addEventListener('pointerup', () => { if (!down) return; down = null; if (moved) { el._drag = false; el.classList.remove('dragging'); el.dispatchEvent(new Event('scroll')); } setTimeout(() => { moved = false; }, 0); });
   el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); } }, true);
   if (wheel) el.addEventListener('wheel', (e) => {
-    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;                              // a sideways swipe scrolls the row by itself
     const max = el.scrollWidth - el.clientWidth, next = Math.min(max, Math.max(0, el.scrollLeft + e.deltaY));
-    if (next !== el.scrollLeft) { el.scrollLeft = next; e.preventDefault(); }          // at either end the page scrolls as usual
+    if (next === el.scrollLeft) return;                                                // at either end the page scrolls as usual
+    el.classList.add('dragging'); clearTimeout(wheeling); wheeling = setTimeout(() => el.classList.remove('dragging'), 180);
+    el.scrollLeft = next; e.preventDefault();
   }, { passive: false });
 }
-mouseScroll($('hours'), true); mouseScroll($('hourly'), false);
+function carousel(row, pick) {
+  let timer = 0;
+  row.addEventListener('scroll', () => {
+    if (performance.now() - (row._auto || 0) > 90) row._last = performance.now();   // our own centring is not the user turning it
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (row._drag || performance.now() - (row._auto || 0) < 260) return;             // still held, or our own centring
+      const b = row.getBoundingClientRect(), mid = b.left + b.width / 2;
+      let best = null, gap = Infinity;
+      for (const el of row.children) { const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; best = el; } }
+      row._last = 0;                                                                   // the row is redrawn around the new choice, so it must be re-centred
+      if (best && best.getAttribute('aria-pressed') !== 'true') pick(best); else centre(row, best);
+    }, 150);
+  }, { passive: true });
+}
+mouseScroll($('hours'), true); mouseScroll($('days'), true); mouseScroll($('hourly'), false); mouseScroll($('chart'), false);
+carousel($('hours'), pickHour); carousel($('days'), pickDay);
 const chart = $('chart');
 chart.addEventListener('pointerdown', pin); chart.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons || e.pressure > 0) pin(e); });
 for (const type of ['pointerup', 'pointerleave', 'pointercancel']) chart.addEventListener(type, unpin);

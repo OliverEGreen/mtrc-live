@@ -14,7 +14,7 @@ const getJSON = async (url) => {
 export async function fetchWeather() {
   const { lat, lon } = CONFIG.club;
   const vars = 'temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,weather_code,visibility,cloud_cover';
-  const url = (model) => `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}${model}&minutely_15=${vars}&hourly=precipitation_probability&wind_speed_unit=mph&timeformat=unixtime&timezone=GMT&forecast_days=9&past_days=1`;
+  const url = (model) => `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}${model}&minutely_15=${vars}&hourly=precipitation_probability&wind_speed_unit=mph&timeformat=unixtime&timezone=GMT&forecast_days=9&past_days=7`;
   const [d, fill] = await Promise.all([getJSON(url('&models=ukmo_seamless')), getJSON(url('')).catch(() => null)]);
   const m = d.minutely_15, f = fill?.minutely_15;
   let met = m.time.length;
@@ -66,7 +66,7 @@ export const weatherEnd = (wx) => (wx ? wx.t0 + (wx.n - 1) * wx.step : 0);
 // ---- UV index (Open-Meteo forecast, 7 days) and pollen (CAMS European forecast via Open-Meteo, about 4 days), hourly
 export async function fetchAir() {
   const { lat, lon } = CONFIG.club;
-  const at = `latitude=${lat}&longitude=${lon}&timeformat=unixtime&timezone=GMT&past_days=1`;
+  const at = `latitude=${lat}&longitude=${lon}&timeformat=unixtime&timezone=GMT&past_days=7`;
   const [uv, pollen] = await Promise.all([
     getJSON(`https://api.open-meteo.com/v1/forecast?${at}&hourly=uv_index&forecast_days=8`),
     getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?${at}&hourly=grass_pollen,birch_pollen,alder_pollen&forecast_days=7`).catch(() => null),

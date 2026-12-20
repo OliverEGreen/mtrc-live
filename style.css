@@ -534,3 +534,9 @@ body { background: transparent; }
 /* the significant-day note: a little air above it and below it */
 .pick .note { margin-top: 0; height: 20px; }
 .pick .note span { line-height: 16px; }
+/* the chosen day or hour has been turned out of view: the scroll button on its side becomes a white disc */
+.nav.away { width: 28px; height: 28px; border-radius: 50%; background: var(--chosen); color: var(--on-chosen); }
+.nav.away:hover { background: var(--chosen); color: var(--on-chosen); filter: brightness(.94); }
+.rowwrap .nav { margin: 0; }
+/* a real base colour under the sky, so a phone browser's own bars and the over-scroll area match the page */
+html { background-color: var(--bar, #0a1127); }

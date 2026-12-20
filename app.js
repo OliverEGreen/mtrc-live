@@ -1,12 +1,12 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=202612202142';
-import { CONFIG } from './js/config.js?v=202612202142';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=202612202142';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=202612202142';
-import { airBetween } from './js/data.js?v=202612202142';
-import { W, m1, when, distance } from './ui/words.js?v=202612202142';
-import { openWindow } from './ui/overlay.js?v=202612202142';
-import { applyGlass } from './glass.js?v=202612202142';
+import * as store from './js/store.js?v=20261220214924';
+import { CONFIG } from './js/config.js?v=20261220214924';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220214924';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220214924';
+import { airBetween } from './js/data.js?v=20261220214924';
+import { W, m1, when, distance } from './ui/words.js?v=20261220214924';
+import { openWindow } from './ui/overlay.js?v=20261220214924';
+import { applyGlass } from './glass.js?v=20261220214924';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -39,6 +39,8 @@ function paintSky(o) {
   const frac = (mid - dayStart(mid)) / (24 * HOUR);
   const glow = alt <= -7 ? 'transparent' : alt <= 4 ? `rgba(255, 176, 120, ${(0.26 * (1 - cloud * 0.5)).toFixed(2)})` : `rgba(255, 246, 224, ${(0.24 * (1 - cloud * 0.7)).toFixed(2)})`;
   r.style.setProperty('--sky-a', pal[0]); r.style.setProperty('--sky-b', pal[1]); r.style.setProperty('--sky-c', pal[2]);
+  const bar = mix(pal[0], pal[1], 0.5), meta = document.querySelector('meta[name="theme-color"]');
+  r.style.setProperty('--bar', bar); if (meta && meta.content !== bar) meta.content = bar;
   const g = hex(mix(pal[0], light && bright ? '#ffffff' : '#081428', light && bright ? 0.55 : 0.35)); r.style.setProperty('--glass', `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${light && bright ? 0.62 : alt <= -7 ? 0.5 : 0.6})`);
   if (alt <= -7 && !(light && bright)) r.style.setProperty('--glass', 'rgba(255, 255, 255, .09)');
   r.style.setProperty('--glow', glow); r.style.setProperty('--glow-x', `${(8 + 84 * frac).toFixed(0)}%`); r.style.setProperty('--glow-y', `${Math.max(12, 66 - alt * 2.4).toFixed(0)}%`);
@@ -52,41 +54,62 @@ function setStart(t, f = false) { const [a, b] = span(); start = a + mod(t - a, 
 const sameClock = (day0) => { const p = parts(start), d = parts(day0 + 12 * HOUR); return londonTime(d.y, d.m, d.d, p.hh, p.mm); };
 const SKY = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy', 45: 'Fog', 48: 'Fog', 51: 'Drizzle', 53: 'Drizzle', 55: 'Drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain', 71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow', 80: 'Showers', 81: 'Showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Snow showers', 95: 'Thunderstorm', 96: 'Thunderstorm', 99: 'Thunderstorm' };
 
-// The date row and the time row are carousels: whatever sits in the middle is the choice. The time row is one
-// unbroken run of hours, so 23 rolls into 00 of the next day and back again.
+// The date row and the time row are carousels with no end: past the last day or hour comes the first again.
+// Turning a row only browses. A tap on a day or an hour chooses it. Each row is drawn as a window of items around
+// an anchor (the choice, until the row is turned far enough to need a new window).
+const ROWS = {
+  days: { half: 21, list: [], sel: 0, key: (v) => `data-day="${v}"`, label: (v) => { const s = shortDay(v + 12 * HOUR); return `<small>${v === dayStart(Date.now()) ? W.today : s.wd}</small><b>${s.d}</b>`; }, cls: 'day' },
+  hours: { half: 120, list: [], sel: 0, nowT: 0, key: (v) => `data-t="${v}"`, label: (v) => (v === ROWS.hours.nowT ? W.now : String(parts(v).hh).padStart(2, '0')), cls: 'hour' },
+};
 function centre(row, el) { if (!el) return; const a = el.getBoundingClientRect(), b = row.getBoundingClientRect(); row._auto = performance.now(); row.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2); }
-const busy = (row) => !!row._drag || (row._last > 0 && performance.now() - row._last < 220);
-// A click turns the row round to the chosen item, then the page follows.
+const chosenIn = (row) => { const b = row.getBoundingClientRect(), mid = b.left + b.width / 2; let best = null, gap = Infinity; for (const el of row.querySelectorAll('[aria-pressed="true"]')) { const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; best = el; } } return best; };
+const middle = (row) => { const b = row.getBoundingClientRect(), mid = b.left + b.width / 2; let best = null, gap = Infinity; for (const el of row.children) { const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; best = el; } } return best; };
+function renderRow(id) {
+  const R = ROWS[id], row = $(id), n = R.list.length, sig = `${R.list[0]}|${n}|${row._anchor}|${R.sel}|${R.nowT ?? ''}|${dayStart(Date.now())}`;
+  if (row._sig === sig) return false;                          // nothing to redraw, so a finger on the row is not disturbed
+  let html = '';
+  for (let k = -R.half; k <= R.half; k++) { const i = mod(row._anchor + k, n), v = R.list[i]; html += `<button class="${R.cls}" type="button" data-i="${i}" ${R.key(v)} aria-pressed="${i === R.sel}">${R.label(v)}</button>`; }
+  row.innerHTML = html; row._sig = sig;
+  return true;
+}
+// Which way the choice lies when it has been turned out of view: lights the scroll button on that side.
+function mark(id) {
+  const R = ROWS[id], row = $(id), el = chosenIn(row), b = row.getBoundingClientRect();
+  let side = 0;
+  if (el) { const r = el.getBoundingClientRect(), c = r.left + r.width / 2; side = c < b.left ? -1 : c > b.right ? 1 : 0; }
+  else { const d = mod(R.sel - (+middle(row)?.dataset.i || 0), R.list.length); side = d <= R.list.length / 2 ? 1 : -1; }
+  for (const btn of document.querySelectorAll(`.nav[data-row="${id}"]`)) btn.classList.toggle('away', +btn.dataset.dir === side);
+}
+// A click turns the row round to an item; `done` runs when it gets there.
 function glide(row, el, done) {
   if (!el) return;
   const a = el.getBoundingClientRect(), b = row.getBoundingClientRect(), from = row.scrollLeft, delta = a.left + a.width / 2 - (b.left + b.width / 2);
-  if (Math.abs(delta) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+  if (Math.abs(delta) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) { row._auto = performance.now(); row.scrollLeft = from + delta; done?.(); return; }
   const t0 = performance.now(), ms = 280;
   clearInterval(row._anim); row._drag = true; row.classList.add('dragging');
   row._anim = setInterval(() => {
     const u = Math.min(1, (performance.now() - t0) / ms);
     row.scrollLeft = from + delta * (1 - Math.pow(1 - u, 3));
-    if (u >= 1) { clearInterval(row._anim); row._drag = false; row.classList.remove('dragging'); row._last = 0; done(); }
+    if (u >= 1) { clearInterval(row._anim); row._drag = false; row.classList.remove('dragging'); done?.(); }
   }, 16);
 }
 function drawWhen(o) {
-  // Each row is drawn around the choice and wraps: past the last day or hour comes the first again, so neither has an end.
-  const [from, to] = span(), d0 = dayStart(start), today = dayStart(Date.now()), dayRow = $('days'), hourRow = $('hours');
+  const [from, to] = span(), d0 = dayStart(start), sel = floorTo(start, 60);
   const days = [], hours = [];
   for (let d = from; d < to; d = addDays(d, 1)) days.push(d);
   for (let t = from; t < to; t += HOUR) hours.push(t);
-  const sel = floorTo(start, 60), nowH = follow ? sel : floorTo(Date.now(), 60), di = Math.max(0, days.indexOf(d0)), hi = Math.max(0, hours.indexOf(sel));
-  const dayAt = dayRow.scrollLeft, hourAt = hourRow.scrollLeft, dayBusy = busy(dayRow), hourBusy = busy(hourRow);
-  let html = '';
-  for (let k = -21; k <= 21; k++) { const d = days[mod(di + k, days.length)], s = shortDay(d + 12 * HOUR); html += `<button class="day" type="button" data-day="${d}" aria-pressed="${k === 0}"><small>${d === today ? W.today : s.wd}</small><b>${s.d}</b></button>`; }
-  dayRow.innerHTML = html;
+  ROWS.days.list = days; ROWS.days.sel = Math.max(0, days.indexOf(d0));
+  ROWS.hours.list = hours; ROWS.hours.sel = Math.max(0, hours.indexOf(sel)); ROWS.hours.nowT = follow ? sel : floorTo(Date.now(), 60);
+  for (const id of ['days', 'hours']) {
+    const R = ROWS[id], row = $(id), chosen = `${R.list[0]}|${R.sel}`, moved = row._chosen !== chosen;
+    if (moved) { row._anchor = R.sel; row._chosen = chosen; }  // a new choice: the row is drawn around it and it goes to the middle
+    const at = row.scrollLeft;
+    if (renderRow(id)) { if (moved) centre(row, row.children[R.half]); else row.scrollLeft = at; }
+    else if (moved) centre(row, row.children[R.half]);
+    mark(id);
+  }
   const notes = store.dayNote(d0);
   $('note').innerHTML = notes.length ? `<span>${esc(notes.join(' · '))}</span>` : '';
-  html = '';
-  for (let k = -72; k <= 72; k++) { const t = hours[mod(hi + k, hours.length)]; html += `<button class="hour" type="button" data-t="${t}" aria-pressed="${k === 0}">${t === nowH ? W.now : String(parts(t).hh).padStart(2, '0')}</button>`; }
-  hourRow.innerHTML = html;
-  if (dayBusy) dayRow.scrollLeft = dayAt; else centre(dayRow, dayRow.querySelector('[aria-pressed="true"]'));
-  if (hourBusy) hourRow.scrollLeft = hourAt; else centre(hourRow, hourRow.querySelector('[aria-pressed="true"]'));
 }
 
 // ---------- conditions at a glance: only what needs attention
@@ -97,7 +120,14 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const ago = (t, ref) => { const m = Math.max(0, Math.round((ref - t) / MIN)); return m < 60 ? `${m}m ago` : m < 48 * 60 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
 const visText = (m) => (m >= 1000 ? `${Math.round(m / 1000)} km` : `${Math.round(m / 10) * 10} m`);
 // A spill that is running is "Ongoing" for the present hour. For a later hour all that is known is that it is running now.
-const runningWord = (o) => (o.start - Date.now() > HOUR ? 'Ongoing now' : 'Ongoing');
+// What the feed can say about a spill at the chosen hour. It gives a start and, once one is reported, an end; it never
+// confirms that a spill is still running (across the region, records are not touched again after the start is published).
+//   an end before the chosen hour  -> "Ended 15h ago"
+//   an end after the chosen hour   -> "Ongoing": it was running then, and both times are known
+//   no end reported                -> "Started 05:29": all that is known
+const startStamp = (s, o) => `${dayStart(s.start) === dayStart(o.start) ? '' : `${shortDay(s.start).wd} `}${hhmm(s.start)}`;
+const startedAt = (s, o) => `Started ${startStamp(s, o)}`;
+const spillWord = (s, o) => (s.active ? startedAt(s, o) : s.end > o.start ? 'Ongoing' : `Ended ${ago(s.end, o.start)}`);
 // A spill was (or is) running at the chosen hour unless it had already ended by then.
 const runningThen = (s, o) => s.active || s.end > o.start;
 const hourPassed = (o) => o.end < Date.now();
@@ -114,7 +144,7 @@ function drawGlance(o) {
   if (o.light.lightsNeeded) add('Lights are needed for night rowing.', '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));
   if (o.sky?.fog) add('Visibility', `Reduced · ${visText(o.sky.visibility)}`, 'amber');
   for (const e of o.events) add(e.title, `${e.from}–${e.to}`, '', e.detail ? act(() => openWindow({ title: e.title, body: para(e.detail) })) : -1);
-  for (const s of o.spills) add(`Sewage spill · ${cap(s.place.replace(/^the /, ''))}`, runningThen(s, o) ? runningWord(o) : `Ended ${ago(s.end, o.start)}`, runningThen(s, o) ? 'amber' : '');
+  for (const s of o.spills) add(`Sewage spill · ${cap(s.place.replace(/^the /, ''))}`, spillWord(s, o), runningThen(s, o) ? 'amber' : '');
   if (o.uv) add('UV', { high: 'High', veryHigh: 'Very high', extreme: 'Extreme' }[o.uv.level], 'amber');
   if (o.pollen) add('Pollen', o.pollen.level === 'veryHigh' ? 'Very high' : 'High', 'amber');
   if (o.ideal) add('Conditions', 'Ideal', 'ok');
@@ -360,7 +390,8 @@ function drawPanels(o, st) {
     tile(sun[0], big(hhmm(sun[1])) + sunArc(o), `${sun[2]}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
     tile('Rain', o.sky ? big(`${o.sky.rainMm < 0.05 ? (o.sky.rain ? '<0.1' : '0') : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
     tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
-    tile('Sewage spills', running.length ? `<p class="word top">${pill(runningWord(o), 'amber')}</p>` : ended.length ? big('Ended') : hourPassed(o) || o.start - Date.now() > HOUR ? '' : big('None'), !o.spills.length && hourPassed(o) ? 'No record for this time.' : !o.spills.length && o.start - Date.now() > HOUR ? "Spills can't be known in advance." : [...running.map((s) => esc(cap(s.place))), ...ended.map((s) => esc(`${cap(s.place)}, ended ${ago(s.end, o.start)}`))].join('<br>')) +
+    tile('Sewage spills', running.length ? `<p class="word top">${pill(running.some((s) => !s.active) ? 'Ongoing' : 'No end reported', 'amber')}</p>` : ended.length ? big('Ended') : hourPassed(o) || o.start - Date.now() > HOUR ? '' : big('None'),
+      !o.spills.length && hourPassed(o) ? 'No record for this time.' : !o.spills.length && o.start - Date.now() > HOUR ? "Spills can't be known in advance." : o.spills.map((s) => esc(`${cap(s.place)}${s.active ? `, started ${startStamp(s, o)}` : s.end > o.start ? '' : `, ended ${ago(s.end, o.start)}`}`)).join('<br>')) +
     tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : big('None'), todays.length ? todays.map((e) => `${e.from}–${e.to}`).join('<br>') : nextEv ? evDate(nextEv) : '') +
     `<section class="tile card wide cycle"><h2 class="t">Moon and tides</h2>${cycle(o, st)}</section>`;
   $('pattern').onclick = () => {
@@ -421,13 +452,24 @@ $('app').innerHTML = `
   </div>
   <footer class="about" id="about"></footer>`;
 
-$('days').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) glide($('days'), b, () => pickDay(b)); };
 const pickHour = (b) => { if (b.textContent === W.now) setStart(roundTo(Date.now(), 30), true); else setStart(+b.dataset.t); };
 const pickDay = (b) => setStart(sameClock(+b.dataset.day));
+$('days').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) glide($('days'), b, () => pickDay(b)); };
 $('hours').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) glide($('hours'), b, () => pickHour(b)); };
+// The scroll buttons turn the row three places without choosing anything. When the choice has been turned out of
+// view, the button on its side is lit and takes the row back to it.
 for (const b of document.querySelectorAll('.nav')) b.onclick = () => {
-  const row = $(b.dataset.row), cur = row.querySelector('[aria-pressed="true"]'), next = +b.dataset.dir > 0 ? cur?.nextElementSibling : cur?.previousElementSibling;
-  if (next && !row._drag) glide(row, next, () => (b.dataset.row === 'days' ? pickDay(next) : pickHour(next)));
+  const id = b.dataset.row, row = $(id), dir = +b.dataset.dir;
+  if (row._drag) return;
+  if (b.classList.contains('away')) {
+    const el = chosenIn(row);
+    if (el) glide(row, el, () => settle(id));
+    else { row._anchor = ROWS[id].sel; renderRow(id); centre(row, row.children[ROWS[id].half]); mark(id); }
+    return;
+  }
+  let el = middle(row);
+  for (let k = 0; k < 3 && el; k++) el = (dir > 0 ? el.nextElementSibling : el.previousElementSibling) || el;
+  glide(row, el, () => settle(id));
 };
 $('seg').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; draw(); } };
 $('glance').onclick = (e) => { const b = e.target.closest('[data-open]'); if (b) actions[+b.dataset.open](); };
@@ -445,23 +487,26 @@ function mouseScroll(el, wheel) {
     el.scrollLeft = next; e.preventDefault();
   }, { passive: false });
 }
-function carousel(row, pick) {
+// After a row has been turned: redraw its window around whatever is now in the middle once it has gone far from
+// the anchor (so there is never an end to reach), and light the scroll button if the choice is out of view.
+function settle(id) {
+  const R = ROWS[id], row = $(id), el = middle(row);
+  if (el) {
+    const far = Math.abs([...row.children].indexOf(el) - R.half);
+    if (far > R.half / 3) { row._anchor = +el.dataset.i; renderRow(id); centre(row, row.children[R.half]); }
+  }
+  mark(id);
+}
+function carousel(id) {
+  const row = $(id);
   let timer = 0;
   row.addEventListener('scroll', () => {
-    if (performance.now() - (row._auto || 0) > 90) row._last = performance.now();   // our own centring is not the user turning it
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (row._drag || performance.now() - (row._auto || 0) < 260) return;             // still held, or our own centring
-      const b = row.getBoundingClientRect(), mid = b.left + b.width / 2;
-      let best = null, gap = Infinity;
-      for (const el of row.children) { const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; best = el; } }
-      row._last = 0;                                                                   // the row is redrawn around the new choice, so it must be re-centred
-      if (best && best.getAttribute('aria-pressed') !== 'true') pick(best); else centre(row, best);
-    }, 150);
+    timer = setTimeout(() => { if (!row._drag) settle(id); }, 140);
   }, { passive: true });
 }
 mouseScroll($('hours'), true); mouseScroll($('days'), true); mouseScroll($('hourly'), false);
-carousel($('hours'), pickHour); carousel($('days'), pickDay);
+carousel('hours'); carousel('days');
 const chart = $('chart');
 chart.addEventListener('pointerdown', pin); chart.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons || e.pressure > 0) pin(e); });
 for (const type of ['pointerup', 'pointerleave', 'pointercancel']) chart.addEventListener(type, unpin);

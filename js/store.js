@@ -1,0 +1,108 @@
+// One place that loads the data, keeps it fresh and hands it to whatever draws the screen.
+// The screen code only needs: start(), subscribe(fn), getState(), outing(startMs) and the series helpers.
+import { CONFIG } from './config.js';
+import { buildTide, estimateLive, withLive } from './tide.js';
+import { fetchWeather, fetchGauge, fetchOverflows, fetchEvents, fetchAir, weatherAt, weatherEnd } from './data.js';
+import { assess } from './rules.js';
+import { DAY, MIN, dayStart, addDays } from './time.js';
+import { fetchHolidays, dayNotes } from './dates.js';
+
+const listeners = new Set();
+const state = {
+  now: Date.now(),
+  tide: null,        // Rochester curve with the live correction applied (use this one)
+  predicted: null,   // Rochester curve, prediction only
+  sheerness: null,   // Sheerness curve, prediction only
+  live: null,        // { offsetM, asOf, turns } from the Sheerness gauge, or null
+  gauges: { sheerness: [], snodland: [] },
+  wx: null,          // weather forecast, or null until loaded
+  air: null,         // UV index and pollen forecast, or null until loaded
+  overflows: [],     // sewage spills near the river that are running or recently ended
+  events: [],        // river events from assets/events.json
+  holidays: {},      // bank holidays, { 'YYYY-MM-DD': title }
+  updated: {},       // { wx, gauges, overflows }: ms of the last successful load of each
+  failed: {},        // { wx, gauges, overflows }: true while the last attempt failed
+};
+
+const emit = () => listeners.forEach((fn) => fn(state));
+export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+export const getState = () => state;
+
+function rebuildTide() {
+  if (!state.predicted || state.now < state.predicted.from + 3 * DAY || state.now > state.predicted.to - 12 * DAY) {
+    const t = buildTide(state.now - 17 * DAY, state.now + 26 * DAY);
+    state.predicted = t.rochester;
+    state.sheerness = t.sheerness;
+  }
+  state.live = estimateLive(state.sheerness, state.gauges.sheerness, state.now);
+  state.tide = withLive(state.predicted, state.live);
+}
+
+// Each feed is loaded on its own and the screen is told as soon as it arrives, so a slow feed never holds the others back.
+async function load(key, fn, after) {
+  try { await fn(); state.updated[key] = Date.now(); state.failed[key] = false; } catch { state.failed[key] = true; }
+  if (after) after();
+  emit();
+}
+
+let lastOverflows = 0, lastAir = 0;
+export async function refresh() {
+  state.now = Date.now();
+  const jobs = [
+    load('wx', async () => { state.wx = await fetchWeather(); }),
+    load('gauges', async () => {
+      const [a, b] = await Promise.all([fetchGauge('sheerness'), fetchGauge('snodland').catch(() => [])]);
+      state.gauges = { sheerness: a, snodland: b };
+    }, rebuildTide),
+  ];
+  if (Date.now() - lastAir > 30 * MIN) {
+    lastAir = Date.now();
+    jobs.push(load('air', async () => { state.air = await fetchAir(); }));
+  }
+  if (Date.now() - lastOverflows > 5 * MIN) {
+    lastOverflows = Date.now();
+    jobs.push(load('overflows', async () => { state.overflows = await fetchOverflows(); }));
+  }
+  await Promise.all(jobs);
+}
+
+let timer = null;
+export async function start() {
+  rebuildTide();
+  emit();
+  state.events = await fetchEvents();
+  fetchHolidays().then((h) => { state.holidays = h; emit(); }).catch(() => {});
+  await refresh();
+  clearInterval(timer);
+  timer = setInterval(() => { if (!document.hidden) refresh(); }, CONFIG.live.refreshMs);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (state.updated.wx || 0) > CONFIG.live.refreshMs) refresh(); });
+}
+
+// Everything known about an outing that starts at startMs.
+export const outing = (startMs) => assess(startMs, { tide: state.tide, wx: state.wx, air: state.air, overflows: state.overflows, events: state.events, live: state.live, now: state.now });
+
+// Start-of-day times (UK) for today and the days ahead that can be picked.
+export function days() {
+  const d0 = dayStart(state.now);
+  return Array.from({ length: CONFIG.session.daysAhead + 1 }, (_, i) => addDays(d0, i));
+}
+
+// Notes for a day with special significance (bank holiday, solstice, equinox): [] on an ordinary day.
+export const dayNote = (dayStartMs) => dayNotes(dayStartMs, state.holidays);
+
+// Latest time the weather forecast reaches (tide has no such limit).
+export const forecastEnd = () => weatherEnd(state.wx);
+
+// [{ t, h }] tide levels between two times.
+export function tideSeries(fromMs, toMs, stepMin = 10) {
+  const out = [];
+  for (let t = fromMs; t <= toMs; t += stepMin * MIN) out.push({ t, h: state.tide.height(t) });
+  return out;
+}
+
+// [{ t, wind, gust, dir, rate, vis, temp, feels, cloud, pop, code }] weather between two times (empty where there is no forecast).
+export function weatherSeries(fromMs, toMs, stepMin = 15) {
+  const out = [];
+  for (let t = fromMs; t <= toMs; t += stepMin * MIN) { const w = weatherAt(state.wx, t); if (w) out.push({ t, ...w }); }
+  return out;
+}

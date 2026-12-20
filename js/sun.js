@@ -1,0 +1,92 @@
+// Sun and moon positions from standard low-precision astronomical formulas
+// (accurate to about a minute for rise/set times, which is plenty here).
+import { DAY, MIN } from './time.js';
+
+const RAD = Math.PI / 180;
+const OBLIQ = RAD * 23.4397;
+const toDays = (ms) => ms / DAY - 0.5 + 2440588 - 2451545;
+
+function sunCoords(d) {
+  const M = RAD * (357.5291 + 0.98560028 * d);
+  const C = RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M));
+  const L = M + C + RAD * 102.9372 + Math.PI;
+  return { L, dec: Math.asin(Math.sin(OBLIQ) * Math.sin(L)), ra: Math.atan2(Math.sin(L) * Math.cos(OBLIQ), Math.cos(L)) };
+}
+
+// Sun altitude in degrees above the horizon.
+export function sunAltitude(ms, lat, lon) {
+  const d = toDays(ms);
+  const c = sunCoords(d);
+  const H = RAD * (280.16 + 360.9856235 * d) + RAD * lon - c.ra;
+  const phi = RAD * lat;
+  return Math.asin(Math.sin(phi) * Math.sin(c.dec) + Math.cos(phi) * Math.cos(c.dec) * Math.cos(H)) / RAD;
+}
+
+function crossing(fromMs, toMs, lat, lon, alt, rising) {
+  const f = (t) => sunAltitude(t, lat, lon) - alt;
+  let prev = fromMs, fPrev = f(prev);
+  for (let t = fromMs + 10 * MIN; t <= toMs; t += 10 * MIN) {
+    const fNow = f(t);
+    if ((rising && fPrev < 0 && fNow >= 0) || (!rising && fPrev >= 0 && fNow < 0)) {
+      let a = prev, b = t;
+      while (b - a > 20000) {
+        const m = (a + b) / 2;
+        if ((f(m) < 0) === (fPrev < 0)) a = m; else b = m;
+      }
+      return (a + b) / 2;
+    }
+    prev = t; fPrev = fNow;
+  }
+  return null;
+}
+
+// Sun events for the London day starting at dayStartMs.
+export function sunTimes(dayStartMs, lat, lon) {
+  const end = dayStartMs + DAY + 2 * 3600000;
+  return {
+    dawn: crossing(dayStartMs, end, lat, lon, -6, true),       // civil dawn
+    sunrise: crossing(dayStartMs, end, lat, lon, -0.833, true),
+    sunset: crossing(dayStartMs, end, lat, lon, -0.833, false),
+    dusk: crossing(dayStartMs, end, lat, lon, -6, false),      // civil dusk
+  };
+}
+
+// Moon phase: 0 = new, 0.25 = first quarter, 0.5 = full, 0.75 = last quarter.
+export function moonPhase(ms) {
+  const d = toDays(ms);
+  const sunLon = sunCoords(d).L;
+  const L = RAD * (218.316 + 13.176396 * d);
+  const M = RAD * (134.963 + 13.064993 * d);
+  const Ms = RAD * (357.5291 + 0.98560028 * d);
+  const D = RAD * (297.8502 + 12.19074912 * d);
+  // main periodic terms of the moon's ecliptic longitude
+  const moonLon = L + RAD * (6.289 * Math.sin(M) + 1.274 * Math.sin(2 * D - M) + 0.658 * Math.sin(2 * D) - 0.186 * Math.sin(Ms) - 0.114 * Math.sin(2 * (RAD * (93.272 + 13.22935 * d))));
+  const phase = (((moonLon - sunLon) / (2 * Math.PI)) % 1 + 1) % 1;
+  return { phase, illumination: (1 - Math.cos(2 * Math.PI * phase)) / 2 };
+}
+
+export function moonName(phase) {
+  const p = phase * 8;
+  if (p < 0.5 || p >= 7.5) return 'New moon';
+  if (p < 1.5) return 'Waxing crescent';
+  if (p < 2.5) return 'First quarter';
+  if (p < 3.5) return 'Waxing gibbous';
+  if (p < 4.5) return 'Full moon';
+  if (p < 5.5) return 'Waning gibbous';
+  if (p < 6.5) return 'Last quarter';
+  return 'Waning crescent';
+}
+
+// Times of new and full moons between two instants: [{ t, type: 'new' | 'full' }]
+export function moonEvents(fromMs, toMs) {
+  const out = [];
+  const step = 3 * 3600000;
+  let prev = moonPhase(fromMs).phase;
+  for (let t = fromMs + step; t <= toMs; t += step) {
+    const now = moonPhase(t).phase;
+    if (prev > 0.9 && now < 0.1) out.push({ t: t - step / 2, type: 'new' });
+    if (prev < 0.5 && now >= 0.5 && now - prev < 0.2) out.push({ t: t - step / 2, type: 'full' });
+    prev = now;
+  }
+  return out;
+}

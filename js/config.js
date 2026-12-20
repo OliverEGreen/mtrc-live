@@ -85,7 +85,8 @@ export const CONFIG = {
   cold: 1,                // °C feels-like at or below this gets a mention
 
   sewage: {
-    recentHours: 24,      // stop considering a spill this long after it ends
+    recentHours: 24,      // stop considering a spill this long after it ends (Oliver, 20 Dec 2026)
+    assumeStopHours: 1,   // the feed never confirms a spill is still running: with no end reported, treat it as stopped this long after its start (Oliver, 20 Dec 2026)
     maxDownriverKm: 4,    // ignore outfalls further down the estuary than this (Oliver: "Upnor is irrelevant to us")
     // "If we're likely to encounter it on a row": spilled water is carried up and down the river by the tide,
     // roughly this many km for each metre the level rises (upriver) or falls (downriver). An estimate.

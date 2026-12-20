@@ -1,12 +1,12 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js';
-import { CONFIG } from './js/config.js';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js';
-import { airBetween } from './js/data.js';
-import { W, m1, when, distance } from './ui/words.js';
-import { openWindow } from './ui/overlay.js';
-import { applyGlass } from './glass.js';
+import * as store from './js/store.js?v=202612202135';
+import { CONFIG } from './js/config.js?v=202612202135';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=202612202135';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=202612202135';
+import { airBetween } from './js/data.js?v=202612202135';
+import { W, m1, when, distance } from './ui/words.js?v=202612202135';
+import { openWindow } from './ui/overlay.js?v=202612202135';
+import { applyGlass } from './glass.js?v=202612202135';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -96,6 +96,11 @@ const para = (text) => { const p = document.createElement('p'); p.textContent = 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const ago = (t, ref) => { const m = Math.max(0, Math.round((ref - t) / MIN)); return m < 60 ? `${m}m ago` : m < 48 * 60 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
 const visText = (m) => (m >= 1000 ? `${Math.round(m / 1000)} km` : `${Math.round(m / 10) * 10} m`);
+// A spill that is running is "Ongoing" for the present hour. For a later hour all that is known is that it is running now.
+const runningWord = (o) => (o.start - Date.now() > HOUR ? 'Ongoing now' : 'Ongoing');
+// A spill was (or is) running at the chosen hour unless it had already ended by then.
+const runningThen = (s, o) => s.active || s.end > o.start;
+const hourPassed = (o) => o.end < Date.now();
 const pill = (text, kind = '') => `<span class="pill ${kind}">${esc(text)}</span>`;
 function drawGlance(o) {
   const L = [];
@@ -104,12 +109,12 @@ function drawGlance(o) {
   else if (o.tide.low === 'low') add('Tide', `Below ${CONFIG.tide.low} m`, 'amber');
   if (o.tide.atWoodOnReturn) add('The wood', 'At the wood on return', 'amber');
   if (o.wind?.whiteHorses) add('White horses', 'Likely', 'amber');
-  if (o.wind && o.wind.gust >= CONFIG.wind.gustFresh) add('Strong gusts are expected.', `${Math.round(o.wind.gust)} mph`, o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : 'amber');
+  if (o.wind && o.wind.gust >= CONFIG.wind.gustFresh) add(hourPassed(o) ? 'There were strong gusts.' : 'Strong gusts are expected.', `${Math.round(o.wind.gust)} mph`, o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : 'amber');
   if (o.tide.belowWood) { const c = o.tide.woodCross[0]; add('Below the wood', c ? `${c.dir === 'falling' ? 'From' : 'Until'} ${hhmm(c.t)}` : ''); }
   if (o.light.lightsNeeded) add('Lights are needed for night rowing.', '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));
   if (o.sky?.fog) add('Visibility', `Reduced · ${visText(o.sky.visibility)}`, 'amber');
   for (const e of o.events) add(e.title, `${e.from}–${e.to}`, '', e.detail ? act(() => openWindow({ title: e.title, body: para(e.detail) })) : -1);
-  for (const s of o.spills) add(`Sewage spill · ${cap(s.place.replace(/^the /, ''))}`, s.active ? 'Ongoing' : `Ended ${ago(s.end, o.start)}`, s.active ? 'amber' : '');
+  for (const s of o.spills) add(`Sewage spill · ${cap(s.place.replace(/^the /, ''))}`, runningThen(s, o) ? runningWord(o) : `Ended ${ago(s.end, o.start)}`, runningThen(s, o) ? 'amber' : '');
   if (o.uv) add('UV', { high: 'High', veryHigh: 'Very high', extreme: 'Extreme' }[o.uv.level], 'amber');
   if (o.pollen) add('Pollen', o.pollen.level === 'veryHigh' ? 'Very high' : 'High', 'amber');
   if (o.ideal) add('Conditions', 'Ideal', 'ok');
@@ -322,7 +327,7 @@ function drawBoats(o) {
   b.innerHTML = `<h2 class="t">Boats</h2><div class="boatrow">` + Object.entries(o.boats).map(([cls, state]) => `<div class="boat">${boatIcon(cls)}<b>${cap(cls)}</b>${pill(STATE[state][1], STATE[state][0])}</div>`).join('') + `</div>`;
 }
 function seaLine(cm) {
-  const VW = 170, VH = 36, mid = 18, A = Math.min(13, 1 + cm * 0.95), waves = cm < 4 ? 2 : cm < 12 ? 3.5 : 5.5, k = cm < 12 ? 0.12 : 0.3;
+  const VW = 170, VH = 36, mid = 18, A = Math.min(13, 1 + cm * 0.95), waves = cm < 3 ? 2 : cm < 10 ? 3.5 : 5.5, k = cm < 10 ? 0.12 : 0.3;
   let d = '';
   for (let x = 0; x <= VW; x += 1) { const th = (x / VW) * waves * 2 * Math.PI; d += `${x ? 'L' : 'M'}${x} ${(mid - (A * (Math.cos(th) + k * Math.cos(2 * th))) / (1 + k)).toFixed(2)}`; }
   return `<div class="seabox"><svg viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none" role="img" aria-label="Waves"><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".75" vector-effect="non-scaling-stroke"/></svg></div>`;
@@ -348,17 +353,18 @@ function drawPanels(o, st) {
   else if (pl.lv === 0) { const rest = airBetween(st.air, o.start, addDays(dayStart(o.start), 1) - 1); if (rest && pollenLevel(rest).lv === 0) pollenSay = 'Low for the rest of the day.'; }
   const pollenBar = pl.lv < 0 ? '' : `<div class="uvbar pollen"><i style="left:${((pl.lv + 0.5) / 4 * 100).toFixed(1)}%"></i></div>`;
   const wv = o.wind?.waves, cm = wv ? Math.round(wv.height * 100) : null;
-  const waveSay = cm == null ? '' : o.wind.whiteHorses ? 'White horses are likely.' : `The water is ${cm < 1 ? 'flat' : cm < 3 ? 'very still' : cm < 4 ? 'still' : cm < 7 ? 'slightly choppy' : cm < 10 ? 'choppy' : cm < 12 ? 'very choppy' : cm < 18 ? 'rough' : 'very rough'}.`;
+  const waveSay = cm == null ? '' : o.wind.whiteHorses ? 'White horses are likely.' : `The water is ${cm < 1 ? 'flat' : cm < 2 ? 'very still' : cm < 3 ? 'still' : cm < 6 ? 'slightly choppy' : cm < 10 ? 'choppy' : cm < 14 ? 'very choppy' : cm < 20 ? 'rough' : 'very rough'}.`;
   const vis = o.sky?.visibility, visSay = vis == null ? '' : `Visibility is ${vis < 1000 ? 'very poor' : vis < 4000 ? 'poor' : vis < 10000 ? 'moderate' : vis < 20000 ? 'good' : vis < 40000 ? 'very good' : 'excellent'}.`;   // the Met Office's visibility bands
   const diff = o.sky ? o.sky.feels - o.sky.temp : 0;
   const dR = o.sky ? Math.round(o.sky.feels) - Math.round(o.sky.temp) : 0, fr = Math.min(1, Math.abs(dR) / 8);
-  const feelsSay = dR < 0 ? 'Wind is making it feel colder.' : dR > 0 ? 'It feels warmer than the actual temperature.' : 'Similar to the actual temperature.';
+  const feelsSay = dR < 0 ? (o.wind && o.wind.sustained >= 8 ? 'Wind is making it feel colder.' : 'It feels colder than the actual temperature.') : dR > 0 ? 'It feels warmer than the actual temperature.' : 'Similar to the actual temperature.';
   // Apple's Feels like tile: the actual temperature, then a bar from it to the felt one, with the difference on an arrow
   const feelsBar = !o.sky || !dR ? '' : `<p class="word">Actual: ${Math.round(o.sky.temp)}°</p><div class="fbar ${dR < 0 ? 'cold' : 'hot'}" style="--f:${fr.toFixed(3)}"><i class="run"></i><i class="tick"></i><b>${dR < 0 ? '↓' : '↑'}${Math.abs(dR)}°</b></div>`;
   const d0 = dayStart(o.start), dayIso = new Date(d0 + 12 * HOUR).toISOString().slice(0, 10);
   const todays = st.events.filter((e) => e.date === dayIso), nextEv = st.events.filter((e) => e.date > dayIso).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
   const evDate = (e) => { const s = shortDay(Date.parse(e.date + 'T12:00:00Z')); return `${s.wd} ${s.d} ${s.mon}`; };
-  const before = o.start < o.light.sunrise + HOUR;
+  const sunNext = sunTimes(addDays(dayStart(o.start), 1), lat, lon);
+  const sun = o.start < o.light.sunrise ? ['Sunrise', o.light.sunrise, `Sunset: ${hhmm(o.light.sunset)}`] : o.start < o.light.sunset ? ['Sunset', o.light.sunset, `Sunrise: ${hhmm(sunNext.sunrise)}`] : ['Sunrise', sunNext.sunrise, `Sunset: ${hhmm(sunNext.sunset)}`];
   const gustKind = !o.wind ? '' : o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : o.wind.gust >= CONFIG.wind.gustFresh ? 'amber' : '';
   // Oliver's sentence: "Quite windy - sustained 12mph winds with 24mph gusts." Only "Quite windy" is his so far; other strengths open without a word.
   let windSay = '';
@@ -367,7 +373,7 @@ function drawPanels(o, st) {
     const word = e < 2 ? 'Calm' : e < 6 ? 'Light winds' : e < 10 ? 'Breezy' : e < 15 ? 'Quite windy' : e < 20 ? 'Windy' : e < 28 ? 'Very windy' : 'Gale-force winds';
     windSay = `${word} - sustained ${w}mph winds with ${g}mph gusts.`;
   }
-  const running = o.spills.filter((s) => s.active), ended = o.spills.filter((s) => !s.active);
+  const running = o.spills.filter((s) => runningThen(s, o)), ended = o.spills.filter((s) => !runningThen(s, o));
   // "Tide changes direction in 30 minutes" when looking at now; a clock time for any other hour
   const turnSay = (p) => { const what = p.pattern === 'low' ? 'Tide drops below the wood' : 'Tide changes direction'; return follow && p.from > Date.now() ? `${what} in ${Math.max(5, Math.round((p.from - Date.now()) / MIN / 5) * 5)} minutes` : `${what} at ${hhmm(p.from)}`; };
   const big = (x) => `<p class="big">${x}</p>`, none = st.failed.wx || st.failed.air ? W.forecastFailed : W.noForecast;   // a tile with nothing to show says so
@@ -375,7 +381,8 @@ function drawPanels(o, st) {
   if (o.sky && !o.sky.rain) {
     const next = store.weatherSeries(o.end, store.forecastEnd(), 15).find((x) => x.rate >= CONFIG.rain.drizzle);
     const s = next && shortDay(next.t);
-    rainSay = next ? `Next expected ${dayStart(next.t) === d0 ? 'at' : s.wd} ${hhmm(floorTo(next.t, 60))}.` : 'None expected this week.';
+    const daysLeft = Math.floor((store.forecastEnd() - o.end) / (24 * HOUR));
+    rainSay = hourPassed(o) ? '' : next ? `Next expected ${dayStart(next.t) === d0 ? 'at' : s.wd} ${hhmm(floorTo(next.t, 60))}.` : daysLeft >= 1 ? `None expected in the next ${daysLeft === 1 ? 'day' : `${daysLeft} days`}.` : '';
   }
   $('pattern-slot').innerHTML =
     `<button class="tile card wide" id="pattern" type="button"><h2 class="t">${W.pattern}</h2><span class="pattern"><span class="name"><b>${esc(W.patterns[first])}</b>${ph[1] ? `<span class="turns">${ph.slice(1).map((p) => pill(turnSay(p), 'amber')).join('')}</span>` : `<small>${esc(W.patternNotes[first])}</small>`}</span><i class="more"></i></span></button>`;
@@ -385,10 +392,10 @@ function drawPanels(o, st) {
     tile('Feels like', o.sky ? big(`${Math.round(o.sky.feels)}°`) + feelsBar : '', o.sky ? feelsSay : none) +
     tile('Visibility', vis == null ? '' : big(visText(vis)), vis == null ? none : visSay) +
     tile('UV index', uv == null ? '' : big(`${Math.round(uv)}`) + `<p class="word">${band(uv)}</p>${uvBar}`, uv == null ? none : uvSay) +
-    tile(before ? 'Sunrise' : 'Sunset', big(hhmm(before ? o.light.sunrise : o.light.sunset)) + sunArc(o), `${before ? `Sunset: ${hhmm(o.light.sunset)}` : `Sunrise: ${hhmm(o.light.sunrise)}`}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
+    tile(sun[0], big(hhmm(sun[1])) + sunArc(o), `${sun[2]}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
     tile('Rain', o.sky ? big(`${o.sky.rainMm < 0.05 ? (o.sky.rain ? '<0.1' : '0') : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
     tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
-    tile('Sewage spills', running.length ? `<p class="word top">${pill('Ongoing', 'amber')}</p>` : big(ended.length ? 'Ended' : 'None'), [...running.map((s) => esc(cap(s.place))), ...ended.map((s) => esc(`${cap(s.place)}, ended ${ago(s.end, o.start)}`))].join('<br>')) +
+    tile('Sewage spills', running.length ? `<p class="word top">${pill(runningWord(o), 'amber')}</p>` : ended.length ? big('Ended') : hourPassed(o) || o.start - Date.now() > HOUR ? '' : big('None'), !o.spills.length && hourPassed(o) ? 'No record for this time.' : !o.spills.length && o.start - Date.now() > HOUR ? 'None reported so far.' : [...running.map((s) => esc(cap(s.place))), ...ended.map((s) => esc(`${cap(s.place)}, ended ${ago(s.end, o.start)}`))].join('<br>')) +
     tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : big('None'), todays.length ? todays.map((e) => `${e.from}–${e.to}`).join('<br>') : nextEv ? evDate(nextEv) : '') +
     `<section class="tile card wide cycle"><h2 class="t">Moon and tides</h2>${cycle(o, st)}</section>`;
   $('pattern').onclick = () => {

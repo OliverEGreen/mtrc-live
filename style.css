@@ -529,3 +529,5 @@ body { background: transparent; }
 /* tide graph: fixed again, so a finger slid along it reads off the height; up and down still scrolls the page */
 #chart { overflow: hidden; cursor: default; -webkit-mask-image: none; mask-image: none; }
 #chart, .chart-in, .tide svg { touch-action: pan-y; }
+/* the note for a significant day sits closer under its date */
+.pick .note { margin-top: -4px; }

@@ -1,12 +1,12 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=202612202135';
-import { CONFIG } from './js/config.js?v=202612202135';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=202612202135';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=202612202135';
-import { airBetween } from './js/data.js?v=202612202135';
-import { W, m1, when, distance } from './ui/words.js?v=202612202135';
-import { openWindow } from './ui/overlay.js?v=202612202135';
-import { applyGlass } from './glass.js?v=202612202135';
+import * as store from './js/store.js?v=202612202140';
+import { CONFIG } from './js/config.js?v=202612202140';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=202612202140';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=202612202140';
+import { airBetween } from './js/data.js?v=202612202140';
+import { W, m1, when, distance } from './ui/words.js?v=202612202140';
+import { openWindow } from './ui/overlay.js?v=202612202140';
+import { applyGlass } from './glass.js?v=202612202140';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -395,7 +395,7 @@ function drawPanels(o, st) {
     tile(sun[0], big(hhmm(sun[1])) + sunArc(o), `${sun[2]}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
     tile('Rain', o.sky ? big(`${o.sky.rainMm < 0.05 ? (o.sky.rain ? '<0.1' : '0') : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
     tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
-    tile('Sewage spills', running.length ? `<p class="word top">${pill(runningWord(o), 'amber')}</p>` : ended.length ? big('Ended') : hourPassed(o) || o.start - Date.now() > HOUR ? '' : big('None'), !o.spills.length && hourPassed(o) ? 'No record for this time.' : !o.spills.length && o.start - Date.now() > HOUR ? 'None reported so far.' : [...running.map((s) => esc(cap(s.place))), ...ended.map((s) => esc(`${cap(s.place)}, ended ${ago(s.end, o.start)}`))].join('<br>')) +
+    tile('Sewage spills', running.length ? `<p class="word top">${pill(runningWord(o), 'amber')}</p>` : ended.length ? big('Ended') : hourPassed(o) || o.start - Date.now() > HOUR ? '' : big('None'), !o.spills.length && hourPassed(o) ? 'No record for this time.' : !o.spills.length && o.start - Date.now() > HOUR ? "Spills can't be known in advance." : [...running.map((s) => esc(cap(s.place))), ...ended.map((s) => esc(`${cap(s.place)}, ended ${ago(s.end, o.start)}`))].join('<br>')) +
     tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : big('None'), todays.length ? todays.map((e) => `${e.from}–${e.to}`).join('<br>') : nextEv ? evDate(nextEv) : '') +
     `<section class="tile card wide cycle"><h2 class="t">Moon and tides</h2>${cycle(o, st)}</section>`;
   $('pattern').onclick = () => {

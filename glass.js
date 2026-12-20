@@ -6,6 +6,9 @@
 //     Only Chromium browsers can bend a backdrop this way; Safari and Firefox get the blur and the rim.
 const SVG = 'http://www.w3.org/2000/svg';
 const chromium = !!navigator.userAgentData?.brands?.some((b) => /Chromium/i.test(b.brand));
+// Bending the backdrop is heavy work on every scrolled frame, so it is kept to desktop-class devices (a mouse or trackpad).
+// Phones and tablets get the corners and the rim, and filter nothing behind the panels.
+const desktop = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const squircleCss = CSS.supports('corner-shape', 'squircle');
 const filters = new Map();
 let defs = null;
@@ -66,6 +69,6 @@ export function applyGlass(root = document) {
     const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
     if (!w || !h) continue;
     if (!squircleCss) el.style.clipPath = `path('${squircle(w, h, 26)}')`;
-    if (chromium) { const v = `url(#${lens(w, h, 30)}) saturate(165%)`; el.style.backdropFilter = v; }
+    if (chromium && desktop) el.style.backdropFilter = `url(#${lens(w, h, 30)})`;   // no saturation here: the sky behind already carries it
   }
 }

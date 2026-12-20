@@ -88,7 +88,8 @@ export const CONFIG = {
   sewage: {
     recentHours: 24,      // stop considering a spill this long after it ends (Oliver, 20 Dec 2026)
     stuckDays: 7,         // a spill with no end reported stays flagged until the feed reports one (Oliver, 20 Dec 2026: "Until it ends"). Checked that night: all 284 spills ended in the last 72 hours had their end published. Only a record "running" for longer than this is dropped as stuck (2 of 110 were, at 68 and 83 days)
-    maxDownriverKm: 2.5, // ignore outfalls further downriver than this: Chatham (3 km) and Upnor are out (Oliver, 20 Dec 2026); Rochester Bridge (1.6 km) stays
+    maxUpriverKm: 8,      // ignore outfalls further upriver than Snodland (7.5 km): New Hythe, Aylesford and Allington are out. Oliver, 20 Dec 2026: "Allington is ages away. I really only care about Snodland sewage escapes or Wouldham maybe. Or Rochester or Strood."
+        maxDownriverKm: 2.5, // ignore outfalls further downriver than this: Chatham (3 km) and Upnor are out (Oliver, 20 Dec 2026); Rochester Bridge (1.6 km) stays
     // "If we're likely to encounter it on a row": spilled water is carried up and down the river by the tide,
     // roughly this many km for each metre the level rises (upriver) or falls (downriver). An estimate.
     kmPerMetre: 2.5,

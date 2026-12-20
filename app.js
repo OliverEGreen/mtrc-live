@@ -1,13 +1,13 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261220222456';
-import { CONFIG } from './js/config.js?v=20261220222456';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220222456';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220222456';
-import { airBetween } from './js/data.js?v=20261220222456';
-import { phasesBetween, lowLevel } from './js/rules.js?v=20261220222456';
-import { W, m1, when, distance } from './ui/words.js?v=20261220222456';
-import { openWindow } from './ui/overlay.js?v=20261220222456';
-import { applyGlass } from './glass.js?v=20261220222456';
+import * as store from './js/store.js?v=20261220224438';
+import { CONFIG } from './js/config.js?v=20261220224438';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220224438';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220224438';
+import { airBetween } from './js/data.js?v=20261220224438';
+import { phasesBetween, lowLevel } from './js/rules.js?v=20261220224438';
+import { W, m1, when, distance } from './ui/words.js?v=20261220224438';
+import { openWindow } from './ui/overlay.js?v=20261220224438';
+import { applyGlass } from './glass.js?v=20261220224438';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -24,6 +24,13 @@ const mix = (a, b, t) => { const A = hex(a), B = hex(b); return '#' + A.map((v, 
 const mix3 = (P, Q, t) => P.map((c, i) => mix(c, Q[i], Math.min(1, Math.max(0, t))));
 const NIGHT = ['#060a17', '#0b1530', '#162446'], DUSK = ['#182247', '#3d3a63', '#8a6660'], GOLD = ['#2b5890', '#6f93be', '#c4ad98'];
 const CLEAR = ['#1a5fae', '#4a8fd2', '#93bfe6'], GREY = ['#526476', '#74879a', '#a3b1bd'];
+// The panels used to blur and saturate whatever was behind them. Behind them is only this sky, and blurring a smooth sky
+// changes nothing, so the saturation (the same 160%) is put into the sky itself and the panels filter nothing. Sixteen
+// filtered backdrops had to be redone on every scrolled frame, which made scrolling jagged on a phone (20 Dec 2026).
+function vivid([r, g, b], k = 1.6) {
+  const c = (x) => Math.round(Math.min(255, Math.max(0, x)));
+  return [c((0.213 + 0.787 * k) * r + (0.715 - 0.715 * k) * g + (0.072 - 0.072 * k) * b), c((0.213 - 0.213 * k) * r + (0.715 + 0.285 * k) * g + (0.072 - 0.072 * k) * b), c((0.213 - 0.213 * k) * r + (0.715 - 0.715 * k) * g + (0.072 + 0.928 * k) * b)];
+}
 function paintSky(o) {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(q.get('sky') || ''), mid = m ? londonTime(+m[1], +m[2], +m[3], +m[4], +m[5]) : Date.now();   // ?sky= is for checking the looks only
   const wNow = store.weatherSeries(mid, mid, 15)[0], alt = sunAltitude(mid, lat, lon), cloud = wNow ? wNow.cloud / 100 : 0.4;
@@ -38,8 +45,11 @@ function paintSky(o) {
   if (light && bright) r.dataset.ink = 'dark'; else delete r.dataset.ink;
   if (bright) r.dataset.sky = 'bright'; else if (low) r.dataset.sky = 'low'; else delete r.dataset.sky;
   const frac = (mid - dayStart(mid)) / (24 * HOUR);
-  const glow = alt <= -7 ? 'transparent' : alt <= 4 ? `rgba(255, 176, 120, ${(0.26 * (1 - cloud * 0.5)).toFixed(2)})` : `rgba(255, 246, 224, ${(0.24 * (1 - cloud * 0.7)).toFixed(2)})`;
+  const glowAs = (rgb, a) => `rgba(${rgb.join(', ')}, ${a.toFixed(2)})`, warm = alt <= 4, glowRgb = warm ? [255, 176, 120] : [255, 246, 224], glowA = warm ? 0.26 * (1 - cloud * 0.5) : 0.24 * (1 - cloud * 0.7);
+  const glow = alt <= -7 ? 'transparent' : glowAs(glowRgb, glowA);
   r.style.setProperty('--sky-a', pal[0]); r.style.setProperty('--sky-b', pal[1]); r.style.setProperty('--sky-c', pal[2]);
+  ['a', 'b', 'c'].forEach((k, i) => r.style.setProperty(`--sky-${k}-s`, `rgb(${vivid(hex(pal[i])).join(', ')})`));   // the sky as it is painted
+  r.style.setProperty('--glow-s', alt <= -7 ? 'transparent' : glowAs(vivid(glowRgb), glowA));
   const bar = mix(pal[0], pal[1], 0.5), meta = document.querySelector('meta[name="theme-color"]');
   r.style.setProperty('--bar', bar); if (meta && meta.content !== bar) meta.content = bar;
   const g = hex(mix(pal[0], light && bright ? '#ffffff' : '#081428', light && bright ? 0.55 : 0.35)); r.style.setProperty('--glass', `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${light && bright ? 0.62 : alt <= -7 ? 0.5 : 0.6})`);
@@ -64,7 +74,7 @@ const ROWS = {
 };
 function centre(row, el) { if (!el) return; const a = el.getBoundingClientRect(), b = row.getBoundingClientRect(); row._auto = performance.now(); row.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2); }
 const chosenIn = (row) => { const b = row.getBoundingClientRect(), mid = b.left + b.width / 2; let best = null, gap = Infinity; for (const el of row.querySelectorAll('[aria-pressed="true"]')) { const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; best = el; } } return best; };
-const middle = (row) => { const b = row.getBoundingClientRect(), mid = b.left + b.width / 2; let best = null, gap = Infinity; for (const el of row.children) { const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; best = el; } } return best; };
+const middle = (row) => { const b = row.getBoundingClientRect(), mid = b.left + b.width / 2; let best = null, gap = Infinity; for (const el of row.children) { if (el.dataset.i == null) continue; const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; best = el; } } return best; };
 function renderRow(id) {
   const R = ROWS[id], row = $(id), n = R.list.length, sig = `${R.list[0]}|${n}|${row._anchor}|${R.sel}|${R.nowT ?? ''}|${dayStart(Date.now())}`;
   if (row._sig === sig) return false;                          // nothing to redraw, so a finger on the row is not disturbed
@@ -81,18 +91,65 @@ function mark(id) {
   else { const d = mod(R.sel - (+middle(row)?.dataset.i || 0), R.list.length); side = d <= R.list.length / 2 ? 1 : -1; }
   for (const btn of document.querySelectorAll(`.nav[data-row="${id}"]`)) btn.classList.toggle('away', +btn.dataset.dir === side);
 }
-// A click turns the row round to an item; `done` runs when it gets there.
-function glide(row, el, done) {
+// A tap turns the row until the item is in the middle; `done` runs when it gets there. Frames are timed by the screen
+// (requestAnimationFrame), not by a timer, so the turn is even. When the tap chooses the item, the white bubble slides
+// to it instead of jumping (Oliver, 20 Dec 2026). While it moves the bubble is a "lens": a strip of the same labels in
+// the chosen colours, clipped to the bubble's shape, so whatever passes under it stays readable.
+const easeOut = (u) => 1 - Math.pow(1 - u, 3);
+const bubbleOf = (el) => el.querySelector('b') || el;          // the part that carries the bubble: a day's number, or the whole hour
+function lensFor(row, old, el, sl0, sl1) {
+  const rb = row.getBoundingClientRect(), W = rb.width;
+  const box = (x) => { const r = bubbleOf(x).getBoundingClientRect(); return { x: r.left - rb.left + sl0, y: r.top - rb.top, w: r.width, h: r.height }; };   // in the row's own, scrolling, coordinates
+  const B = box(el), s1 = B.x - sl1;                           // where the bubble ends up on screen
+  // where it starts on screen: on the old choice, or just out of view on the side the old choice lies
+  const side = +(document.querySelector(`.nav.away[data-row="${row.id}"]`)?.dataset.dir || 0);
+  const s0 = old ? Math.min(W + 8, Math.max(-B.w - 8, box(old).x - sl0)) : side < 0 ? -B.w - 8 : side > 0 ? W + 8 : s1;
+  const x0 = s0 + sl0, x1 = B.x, left = Math.min(x0, x1) - 4, width = Math.abs(x1 - x0) + B.w + 8;
+  const lens = document.createElement('div');
+  lens.className = 'lens'; lens.setAttribute('aria-hidden', 'true');
+  lens.style.cssText = `left:${left.toFixed(2)}px;top:${B.y.toFixed(2)}px;width:${width.toFixed(2)}px;height:${B.h.toFixed(2)}px`;
+  let html = '';
+  for (const x of row.children) {
+    if (x.dataset.i == null) continue;
+    const b = box(x);
+    if (b.x + b.w >= left && b.x <= left + width) html += `<span style="left:${(b.x - left).toFixed(2)}px;width:${b.w.toFixed(2)}px">${esc(bubbleOf(x).textContent)}</span>`;
+  }
+  lens.innerHTML = html;
+  const place = (sl, e) => { const x = s0 + (s1 - s0) * e + sl - left; lens.style.clipPath = `inset(0 ${(width - x - B.w).toFixed(2)}px 0 ${x.toFixed(2)}px round ${(B.h / 2).toFixed(1)}px)`; };
+  place(sl0, 0);
+  row.append(lens);
+  return { place, remove: () => lens.remove() };
+}
+function glide(row, el, done, choose = false) {
   if (!el) return;
-  const a = el.getBoundingClientRect(), b = row.getBoundingClientRect(), from = row.scrollLeft, delta = a.left + a.width / 2 - (b.left + b.width / 2);
-  if (Math.abs(delta) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) { row._auto = performance.now(); row.scrollLeft = from + delta; done?.(); return; }
-  const t0 = performance.now(), ms = 280;
-  clearInterval(row._anim); row._drag = true; row.classList.add('dragging');
-  row._anim = setInterval(() => {
-    const u = Math.min(1, (performance.now() - t0) / ms);
-    row.scrollLeft = from + delta * (1 - Math.pow(1 - u, 3));
-    if (u >= 1) { clearInterval(row._anim); row._drag = false; row.classList.remove('dragging'); done?.(); }
-  }, 16);
+  const a = el.getBoundingClientRect(), b = row.getBoundingClientRect(), from = row.scrollLeft;
+  const to = Math.min(row.scrollWidth - row.clientWidth, Math.max(0, from + a.left + a.width / 2 - (b.left + b.width / 2))), delta = to - from;
+  const old = choose ? chosenIn(row) : null, slide = choose && old !== el;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || (Math.abs(delta) < 1 && !slide)) { row._auto = performance.now(); row.scrollLeft = to; done?.(); return; }
+  const lens = slide ? lensFor(row, old, el, from, to) : null;
+  if (slide) {                                                 // the lens shows the bubble from here on; the items only say which is chosen
+    for (const x of row.querySelectorAll('[aria-pressed="true"]')) x.setAttribute('aria-pressed', 'false');
+    el.setAttribute('aria-pressed', 'true'); row.classList.add('moving');
+  }
+  row._drag = true; row.classList.add('dragging');
+  const ms = 380;
+  let t0 = 0, raf = 0, timer = 0;
+  const finish = () => {
+    if (row._finish !== finish) return;
+    row._finish = null; cancelAnimationFrame(raf); clearTimeout(timer);
+    row._auto = performance.now(); row.scrollLeft = to; row._drag = false; row.classList.remove('dragging', 'moving'); lens?.remove();
+    done?.();
+  };
+  const step = (now) => {
+    if (!t0) t0 = now;
+    const u = Math.min(1, Math.max(0, (now - t0) / ms)), e = easeOut(u);
+    row.scrollLeft = from + delta * e;
+    lens?.place(row.scrollLeft, e);
+    if (u < 1) raf = requestAnimationFrame(step); else finish();
+  };
+  row._finish = finish;
+  timer = setTimeout(finish, ms + 400);                        // a page in the background is given no frames: end there all the same
+  raf = requestAnimationFrame(step);
 }
 function drawWhen(o) {
   const [from, to] = span(), d0 = dayStart(start), sel = floorTo(start, 60);
@@ -103,6 +160,18 @@ function drawWhen(o) {
   ROWS.hours.list = hours; ROWS.hours.sel = Math.max(0, hours.indexOf(sel)); ROWS.hours.nowT = follow ? sel : floorTo(Date.now(), 60);
   for (const id of ['days', 'hours']) {
     const R = ROWS[id], row = $(id), chosen = `${R.list[0]}|${R.sel}`, moved = row._chosen !== chosen;
+    // The day changed without a tap on the day row (an hour the other side of midnight was chosen): if the new day is
+    // already on the row, the row turns to it and the bubble slides there, like a tap, and the row is redrawn after.
+    if (moved && id === 'days' && row._chosen && !row._drag && row.children.length) {
+      const b = row.getBoundingClientRect(), mid = b.left + b.width / 2;
+      let el = null, gap = Infinity;
+      for (const c of row.querySelectorAll(`[data-day="${d0}"]`)) { const r = c.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; el = c; } }
+      if (el && gap > 1 && gap < b.width) {
+        row._chosen = chosen;
+        glide(row, el, () => { row._anchor = ROWS.days.sel; renderRow('days'); centre(row, row.children[ROWS.days.half]); mark('days'); }, true);
+        continue;
+      }
+    }
     if (moved) { row._anchor = R.sel; row._chosen = chosen; }  // a new choice: the row is drawn around it and it goes to the middle
     const at = row.scrollLeft;
     if (renderRow(id)) { if (moved) centre(row, row.children[R.half]); else row.scrollLeft = at; }
@@ -182,11 +251,13 @@ function drawChart(o, st) {
   const pts = store.tideSeries(t0, t1, 10);
   const hi = Math.max(6, ...pts.map((p) => p.h)) + 0.25, lo = Math.min(0, ...pts.map((p) => p.h)) - 0.1;
   const Y = (h) => top + ((hi - h) / (hi - lo)) * (base - top), line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p.h).toFixed(1)}`).join(''), yw = Y(CONFIG.tide.wood).toFixed(1);
+  const flash = [];
   const marks = st.tide.events(t0, t1).map((e) => {
     const cx = X(e.t), cy = Y(e.h), ty = e.type === 'high' ? Math.max(10, cy - 19) : base + 12, tx = Math.min(VW - 18, Math.max(18, cx)).toFixed(1);
     // a low water below the warning levels flashes: amber below 0.5 m, red below 0.3 m
     const warn = e.type === 'low' ? { veryLow: 'red', low: 'amber' }[lowLevel(e.h)] : null, at = `cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}"`;
-    return `${warn ? `<g class="lowdot ${warn}"><circle class="halo" ${at} r="4"/><circle ${at} r="4"/></g>` : `<circle ${at} r="3" fill="var(--ink)"/>`}<text x="${tx}" y="${ty.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600">${hhmm(e.t)}</text><text class="mid" x="${tx}" y="${(ty + 11).toFixed(1)}" text-anchor="middle" font-size="10">${m1(e.h)} m</text>`;
+    if (warn) flash.push(`<i class="lowdot ${warn}" style="left:${cx.toFixed(1)}px;top:${cy.toFixed(1)}px"></i>`);   // drawn over the graph as its own layer
+    return `${warn ? '' : `<circle ${at} r="3" fill="var(--ink)"/>`}<text x="${tx}" y="${ty.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600">${hhmm(e.t)}</text><text class="mid" x="${tx}" y="${(ty + 11).toFixed(1)}" text-anchor="middle" font-size="10">${m1(e.h)} m</text>`;
   }).join('');
   geom = { t0, t1, VW, X, base, top, valueAt: (t) => { const h = st.tide.height(t); return { y: Y(h), text: `${m1(h)} m` }; } };
   box.innerHTML = `<div class="chart-in" style="width:${VW}px"><svg width="${VW}" height="${VH}" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Tide"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--water)" stop-opacity=".5"/><stop offset="1" stop-color="var(--water)" stop-opacity=".04"/></linearGradient>
@@ -196,7 +267,7 @@ function drawChart(o, st) {
     <path d="M0 ${yw}H${VW}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="4 4" opacity=".8"/>
     <path d="${line}" fill="none" stroke="var(--water)" stroke-width="2.5" stroke-linejoin="round" clip-path="url(#up)"/><path d="${line}" fill="none" stroke="var(--water)" stroke-width="2.5" stroke-linejoin="round" opacity=".4" clip-path="url(#dn)"/>
     <path d="${line}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" clip-path="url(#hr)"/>${marks}
-    <g id="pinmark" opacity="0"><path id="pinline" d="" stroke="var(--ink)" stroke-width="1" opacity=".6"/><circle id="pindot" r="4.5" fill="var(--ink)"/></g></svg><div class="pin" id="pin"></div></div>`;
+    <g id="pinmark" opacity="0"><path id="pinline" d="" stroke="var(--ink)" stroke-width="1" opacity=".6"/><circle id="pindot" r="4.5" fill="var(--ink)"/></g></svg>${flash.join('')}<div class="pin" id="pin"></div></div>`;
 }
 let pinTimer = 0;
 function pin(e) {
@@ -487,8 +558,17 @@ $('app').innerHTML = `
 
 const pickHour = (b) => { if (b.textContent === W.now) setStart(roundTo(Date.now(), 30), true); else setStart(+b.dataset.t); };
 const pickDay = (b) => setStart(sameClock(+b.dataset.day));
-$('days').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) glide($('days'), b, () => pickDay(b)); };
-$('hours').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) glide($('hours'), b, () => pickHour(b)); };
+// A tap while the row is still turning: that turn is taken to its end (which redraws the row), then the tapped item is found again.
+function tapped(row, attr, e) {
+  let b = e.target.closest(`[${attr}]`);
+  if (!b || !row._finish) return b;
+  const key = b.getAttribute(attr); row._finish(); b = null;
+  let gap = Infinity;
+  for (const c of row.querySelectorAll(`[${attr}="${key}"]`)) { const r = c.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - e.clientX); if (d < gap) { gap = d; b = c; } }
+  return b;
+}
+$('days').onclick = (e) => { const b = tapped($('days'), 'data-day', e); if (b) glide($('days'), b, () => pickDay(b), true); };
+$('hours').onclick = (e) => { const b = tapped($('hours'), 'data-t', e); if (b) glide($('hours'), b, () => pickHour(b), true); };
 // The scroll buttons turn the row three places without choosing anything. When the choice has been turned out of
 // view, the button on its side is lit and takes the row back to it.
 for (const b of document.querySelectorAll('.nav')) b.onclick = () => {
@@ -549,6 +629,24 @@ if (m) { start = londonTime(+m[1], +m[2], +m[3], +m[4], +m[5]); follow = false; 
 window.addEventListener('mtrc:show', (e) => { if (e.detail?.start) { start = e.detail.start; follow = false; } draw(); });   // lets a tool outside this file ask for a redraw
 dark.addEventListener('change', draw);
 let resizing = 0; window.addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(draw, 150); });   // turning the phone redraws to the new width
-store.subscribe(draw);
+// Feeds arriving and the clock ticking redraw the page. Several feeds land within a second of each other, so they are
+// gathered into one redraw, and a redraw waits while the page is being scrolled, touched or a row is turning, so it
+// never lands in the middle of a movement (each one rebuilds every panel). A tap still redraws at once.
+let drawn = false, queued = 0, lastMove = 0, touching = false;
+window.addEventListener('scroll', () => { lastMove = performance.now(); }, { passive: true, capture: true });
+window.addEventListener('touchstart', () => { touching = true; }, { passive: true });
+for (const type of ['touchend', 'touchcancel']) window.addEventListener(type, () => { touching = false; lastMove = performance.now(); }, { passive: true });
+function queueDraw() {
+  if (!drawn) { drawn = !!store.getState().tide; draw(); return; }
+  if (queued) return;
+  const since = performance.now();
+  const go = () => {
+    const busy = touching || performance.now() - lastMove < 300 || $('days')._drag || $('hours')._drag;
+    if (busy && performance.now() - since < 8000) { queued = setTimeout(go, 200); return; }
+    queued = 0; draw();
+  };
+  queued = setTimeout(go, 250);
+}
+store.subscribe(queueDraw);
 store.start();
-setInterval(() => { if (follow && !document.hidden) draw(); }, 30000);
+setInterval(() => { if (follow && !document.hidden) queueDraw(); }, 30000);

@@ -546,12 +546,36 @@ html { background-color: var(--bar, #0a1127); }
 html { background-color: var(--sky-c, #1a2850); }
 
 /* A low water below the warning levels: its dot on the tide graph flashes, amber below 0.5 m and red below 0.3 m (Oliver, 20 Dec 2026).
-   The colours are the status pills' indicator lights. */
-.lowdot circle { fill: #ffb02e; animation: lowflash 1.5s ease-in-out infinite; }
-.lowdot.red circle { fill: #ff5247; animation-duration: .9s; }
-.lowdot .halo { transform-box: fill-box; transform-origin: center; animation-name: lowhalo; animation-timing-function: ease-out; }
-:root[data-ink="dark"] .lowdot circle { fill: #e88a00; }
-:root[data-ink="dark"] .lowdot.red circle { fill: #d93025; }
+   The colours are the status pills' indicator lights. The dot is a page element laid over the graph and only its opacity and
+   size are animated, so the browser moves it as its own layer and never repaints the graph or the panel for it. */
+.lowdot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; pointer-events: none; color: #ffb02e; }
+.lowdot.red { color: #ff5247; }
+:root[data-ink="dark"] .lowdot { color: #e88a00; }
+:root[data-ink="dark"] .lowdot.red { color: #d93025; }
+.lowdot::before, .lowdot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: currentColor; animation: lowflash 1.5s ease-in-out infinite; will-change: opacity, transform; }
+.lowdot::before { animation-name: lowhalo; animation-timing-function: ease-out; }
+.lowdot.red::before, .lowdot.red::after { animation-duration: .9s; }
 @keyframes lowflash { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
 @keyframes lowhalo { from { transform: scale(1); opacity: .75; } to { transform: scale(3.2); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .lowdot circle { animation: none; } .lowdot .halo { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lowdot::after { animation: none; } .lowdot::before { animation: none; opacity: 0; } }
+
+/* Scrolling (20 Dec 2026). The panels no longer filter what is behind them: only the sky is ever behind them, a blurred
+   sky looks the same as a sky, and the colour boost they added is now in the sky's own colours (set in app.js). Sixteen
+   filtered backdrops had to be redone on every scrolled frame. The bar holding the dates and hours keeps its blur, since
+   the page really does pass under it. */
+.sky { background:
+    radial-gradient(60% 42% at var(--glow-x) var(--glow-y), var(--glow-s, var(--glow)), transparent 70%),
+    radial-gradient(90% 60% at 100% 0%, rgba(255, 255, 255, .07), transparent 60%),
+    linear-gradient(180deg, var(--sky-a-s, var(--sky-a)), var(--sky-b-s, var(--sky-b)) 52%, var(--sky-c-s, var(--sky-c))); }
+html { background: linear-gradient(180deg, var(--sky-a-s, var(--sky-a)), var(--sky-b-s, var(--sky-b)) 52%, var(--sky-c-s, var(--sky-c))) fixed; background-color: var(--sky-c-s, var(--sky-c, #1a2850)); }
+.tile, .title { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.pick { -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
+
+/* Carousels: while a tap's bubble is on the move it is drawn by the lens (app.js), not by the items. */
+.days, .hours { position: relative; }
+.lens { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; background: var(--chosen); color: var(--on-chosen); font-size: 16px; font-weight: 600; will-change: clip-path; }
+.lens span { position: absolute; top: 0; height: 100%; display: grid; place-items: center; white-space: nowrap; }
+.moving .day[aria-pressed="true"] b { background: transparent; color: inherit; font-weight: 400; transition: none; }
+.moving .hour[aria-pressed="true"] { background: transparent; color: var(--ink-2); font-weight: 400; transition: none; }
+.moving .hour, .moving .day b { transition: none; }   /* the old choice hands its bubble to the lens at once, with no fade left behind */
+.day small { transition: color .3s ease; }

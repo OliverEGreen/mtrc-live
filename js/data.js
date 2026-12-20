@@ -1,6 +1,6 @@
 // Live data feeds. Everything here is free, needs no key, and can be read straight from a browser.
-import { CONFIG } from './config.js?v=20261220222456';
-import { HOUR, MIN } from './time.js?v=20261220222456';
+import { CONFIG } from './config.js?v=20261220224438';
+import { HOUR, MIN } from './time.js?v=20261220224438';
 
 const getJSON = async (url) => {
   const res = await fetch(url, { cache: 'no-store' });
@@ -140,7 +140,7 @@ export async function fetchOverflows() {
     .map((f) => f.attributes)
     .filter((a) => /MEDWAY/i.test(a.ReceivingWaterCourse || ''))
     .map((a) => ({ outfall: a.Id, active: a.Status === 1, start: a.LatestEventStart, end: a.Status === 1 ? null : a.LatestEventEnd, ...locate(a.Latitude, a.Longitude) }))
-    .filter((o) => o.offRiver < 2.5 && o.along <= CONFIG.sewage.maxDownriverKm && o.start && (o.active || (o.end && o.end > cutoff)));
+    .filter((o) => o.offRiver < 2.5 && o.along <= CONFIG.sewage.maxDownriverKm && o.along >= -CONFIG.sewage.maxUpriverKm && o.start && (o.active || (o.end && o.end > cutoff)));
   // One entry per outfall. They are not merged here: two outfalls at one place have their own starts and ends,
   // and joining them (earliest start, latest end) invented spills that never ran. The page groups by place per hour.
   return outfalls.map(({ offRiver, ...o }) => o).sort((a, b) => (b.active - a.active) || Math.abs(a.along) - Math.abs(b.along));

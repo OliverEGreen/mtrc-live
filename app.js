@@ -1,13 +1,13 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261220222324';
-import { CONFIG } from './js/config.js?v=20261220222324';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220222324';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220222324';
-import { airBetween } from './js/data.js?v=20261220222324';
-import { phasesBetween, lowLevel } from './js/rules.js?v=20261220222324';
-import { W, m1, when, distance } from './ui/words.js?v=20261220222324';
-import { openWindow } from './ui/overlay.js?v=20261220222324';
-import { applyGlass } from './glass.js?v=20261220222324';
+import * as store from './js/store.js?v=20261220222456';
+import { CONFIG } from './js/config.js?v=20261220222456';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220222456';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220222456';
+import { airBetween } from './js/data.js?v=20261220222456';
+import { phasesBetween, lowLevel } from './js/rules.js?v=20261220222456';
+import { W, m1, when, distance } from './ui/words.js?v=20261220222456';
+import { openWindow } from './ui/overlay.js?v=20261220222456';
+import { applyGlass } from './glass.js?v=20261220222456';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -153,7 +153,7 @@ function drawGlance(o) {
   if (o.tide.atWoodOnReturn) add('The wood', 'At the wood on return', 'amber');
   if (o.wind?.whiteHorses) add('White horses', 'Likely', 'amber');
   if (o.wind && o.wind.gust >= CONFIG.wind.gustFresh) add(hourPassed(o) ? 'There were strong gusts.' : 'Strong gusts are expected.', `${Math.round(o.wind.gust)} mph`, o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : 'amber');
-  if (o.tide.belowWood) { const c = o.tide.woodCross[0]; add('Below the wood', c ? `${c.dir === 'falling' ? 'From' : 'Until'} ${hhmm(c.t)}` : ''); }
+  if (o.tide.belowWood) { const c = o.tide.woodCross[0]; add('Water is below the wood.', c ? `${c.dir === 'falling' ? 'From' : 'Until'} ${hhmm(c.t)}` : ''); }
   if (o.light.lightsNeeded) add('Lights are needed for night rowing.', '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));
   if (o.sky?.fog) add('Visibility', `Reduced · ${visText(o.sky.visibility)}`, 'amber');
   for (const e of o.events) add(e.title, evTime(e), '', e.detail ? act(() => openWindow({ title: e.title, body: para(e.detail) })) : -1);

@@ -345,8 +345,9 @@ function drawPanels(o, st) {
     const s = next && shortDay(next.t);
     rainSay = next ? `Next expected ${dayStart(next.t) === d0 ? 'at' : s.wd} ${hhmm(floorTo(next.t, 60))}.` : 'None expected this week.';
   }
+  $('pattern-slot').innerHTML =
+    `<button class="tile card wide" id="pattern" type="button"><h2 class="t">${W.pattern}</h2><span class="pattern"><span class="name"><b>${esc(W.patterns[first])}</b><small>${esc(ph[1] ? `${W.patterns[ph[1].pattern]} ${W.from(hhmm(ph[1].from))}` : W.patternNotes[first])}</small></span><i class="more"></i></span></button>`;
   $('panels').innerHTML =
-    `<button class="tile card wide" id="pattern" type="button"><h2 class="t">${W.pattern}</h2><span class="pattern"><span class="name"><b>${esc(W.patterns[first])}</b><small>${esc(ph[1] ? `${W.patterns[ph[1].pattern]} ${W.from(hhmm(ph[1].from))}` : W.patternNotes[first])}</small></span><i class="more"></i></span></button>` +
     `<section class="tile card windt"><h2 class="t">${W.wind}</h2>${ROUTE}${rose(o)}${o.wind ? `<p class="fact">${windSay}</p>${o.wind.vsTide === 'against' ? `<p class="fact">${pill('Against the tide', 'amber')}</p>` : o.wind.vsTide === 'with' ? `<p class="say">With the tide</p>` : ''}` : `<p class="say">${st.failed.wx ? W.forecastFailed : W.noForecast}</p>`}</section>` +
     tile('Waves', big(cm == null ? '–' : `${cm} cm`) + (cm == null ? '' : seaLine(cm)), waveSay) +
     tile('Feels like', big(o.sky ? `${Math.round(o.sky.feels)}°` : '–') + feelsBar, o.sky ? feelsSay : '') +
@@ -388,15 +389,15 @@ $('app').innerHTML = `
   <div class="board">
   <div class="col">
     <section class="tile" id="glance" hidden></section>
-    <section class="tile" id="boats" hidden></section>
     <section class="tile tide"><h2 class="t">Tide</h2><div id="chart"></div></section>
+    <div id="pattern-slot"></div>
     <section class="tile cond">
       <div class="chart-head"><h2 class="t" id="cond-title"></h2><div class="seg" id="seg" role="group">${Object.entries(VIEWS).map(([k, v]) => `<button type="button" data-view="${k}" aria-label="${v[0]}"><svg viewBox="0 0 24 24">${v[2]}</svg></button>`).join('')}</div></div>
       <div class="hscroll" id="hourly"></div>
     </section>
     <section class="tile daily" id="daily" hidden></section>
   </div>
-  <div class="col"><div class="grid" id="panels"></div></div>
+  <div class="col"><section class="tile" id="boats" hidden></section><div class="grid" id="panels"></div></div>
   </div>`;
 
 $('days').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) setStart(sameClock(+b.dataset.day)); };

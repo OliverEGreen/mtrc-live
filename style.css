@@ -433,3 +433,5 @@ button.tile { display: block; width: 100%; text-align: left; transition: backgro
 .pick-in { max-width: 640px; margin: 0 auto; }
 .pick .days { margin-top: 0; }
 .title { padding-bottom: 4px; }
+#pattern-slot { display: grid; }
+#pattern-slot:empty { display: none; }

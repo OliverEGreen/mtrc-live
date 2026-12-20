@@ -1,13 +1,13 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261220221923';
-import { CONFIG } from './js/config.js?v=20261220221923';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220221923';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220221923';
-import { airBetween } from './js/data.js?v=20261220221923';
-import { phasesBetween, lowLevel } from './js/rules.js?v=20261220221923';
-import { W, m1, when, distance } from './ui/words.js?v=20261220221923';
-import { openWindow } from './ui/overlay.js?v=20261220221923';
-import { applyGlass } from './glass.js?v=20261220221923';
+import * as store from './js/store.js?v=20261220222324';
+import { CONFIG } from './js/config.js?v=20261220222324';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220222324';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220222324';
+import { airBetween } from './js/data.js?v=20261220222324';
+import { phasesBetween, lowLevel } from './js/rules.js?v=20261220222324';
+import { W, m1, when, distance } from './ui/words.js?v=20261220222324';
+import { openWindow } from './ui/overlay.js?v=20261220222324';
+import { applyGlass } from './glass.js?v=20261220222324';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -121,13 +121,14 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const ago = (t, ref) => { const m = Math.max(0, Math.round((ref - t) / MIN)); return m < 60 ? `${m}m ago` : m < 48 * 60 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
 const visText = (m) => (m >= 1000 ? `${Math.round(m / 1000)} km` : `${Math.round(m / 10) * 10} m`);
 // What the feed can say about a spill at the chosen hour. Each outfall gives a start and, once one is reported, an end.
-// Oliver's rule (20 Dec 2026): with no end reported, take it to have run for no longer than 24 hours (applied in js/rules.js).
+// Oliver's rule (20 Dec 2026, "Until it ends"): with no end reported it stays flagged until the feed reports one. A running
+// spill is carried to hours up to a day ahead of now, and no further: what happens after that cannot be known.
 // One line per place, from its outfalls taken one by one and never joined (joining them invented spills that never ran):
 //   an outfall whose reported end is after the chosen moment -> "Ongoing": it was running then, and both times are known
 //   otherwise an outfall with no end reported                -> "Started 05:29", flagged
 //   otherwise                                                -> "Ended 3h ago" looking at now, "Ended 19:30" for any other hour
 const present = (o) => o.start - 30 * MIN <= Date.now() && Date.now() < o.end;
-const stamp = (t, o) => `${dayStart(t) === dayStart(o.start) ? '' : `${shortDay(t).wd} `}${hhmm(t)}`;
+const stamp = (t, o) => { const gap = Math.abs(dayStart(t) - dayStart(o.start)), d = shortDay(t); return `${!gap ? '' : gap < 6.5 * 24 * HOUR ? `${d.wd} ` : `${d.wd} ${d.d} ${d.mon} `}${hhmm(t)}`; };   // a weekday alone only within the week
 function spillPlaces(list, o) {
   const places = new Map();
   for (const x of list) { if (!places.has(x.id)) places.set(x.id, { place: x.place, items: [] }); places.get(x.id).items.push(x); }

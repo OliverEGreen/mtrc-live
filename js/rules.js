@@ -1,9 +1,9 @@
 // Turns tide, weather and light into the facts a rower needs for one outing.
 // No wording or presentation lives here: assess() returns numbers, times and plain codes.
-import { CONFIG } from './config.js?v=20261220221923';
-import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261220221923';
-import { weatherAt, airBetween } from './data.js?v=20261220221923';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261220221923';
+import { CONFIG } from './config.js?v=20261220222324';
+import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261220222324';
+import { weatherAt, airBetween } from './data.js?v=20261220222324';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261220222324';
 
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 export const compass = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
@@ -214,14 +214,14 @@ export function assess(start, ctx) {
   const at = start <= nowMs && nowMs < end ? nowMs : start;   // the moment "running" is judged at: now in the present hour, else the start of the hour
   const spills = [], spillsAway = [];
   for (const o of ctx.overflows || []) {
-    const stop = o.active ? o.start + S.assumeStopHours * HOUR : o.end;   // its end; with no end reported it is taken to run no longer than CONFIG.sewage.assumeStopHours
-    if (!(stop >= o.start) || (o.active && at >= stop)) continue;
+    const stop = o.active ? Infinity : o.end;                 // with no end reported it is running until the feed says otherwise
+    if (!(stop >= o.start) || (o.active && nowMs - o.start > S.stuckDays * DAY)) continue;   // a record "running" for over a week is stuck, not a spill
     const relEnd = Math.min(nowMs, stop);                     // nothing released later than now can be known
     if (start > relEnd + S.recentHours * HOUR || end < o.start) continue;
     let met = false;
     for (let t = start; t <= end && !met; t += 10 * MIN) {
       const hNow = tide.height(t);
-      for (let tau = o.start; tau <= Math.min(relEnd, t); tau += 20 * MIN) {
+      for (let tau = Math.max(o.start, start - S.recentHours * HOUR); tau <= Math.min(relEnd, t); tau += 20 * MIN) {   // water released over a day before the row is not counted
         const x = o.along - S.kmPerMetre * (hNow - tide.height(tau));
         if (x >= -S.rowUpriverKm - S.marginKm && x <= S.marginKm) { met = true; break; }
       }

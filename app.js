@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221114334';
-import { CONFIG } from './js/config.js?v=20261221114334';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221114334';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221114334';
-import { RIVER_LINE } from './js/river.js?v=20261221114334';
-import { airBetween } from './js/data.js?v=20261221114334';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221114334';
-import { W, m1, when, distance } from './ui/words.js?v=20261221114334';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221114334';
-import { applyGlass } from './glass.js?v=20261221114334';
+import * as store from './js/store.js?v=20261221114958';
+import { CONFIG } from './js/config.js?v=20261221114958';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221114958';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221114958';
+import { RIVER_LINE } from './js/river.js?v=20261221114958';
+import { airBetween } from './js/data.js?v=20261221114958';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221114958';
+import { W, m1, when, distance } from './ui/words.js?v=20261221114958';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221114958';
+import { applyGlass } from './glass.js?v=20261221114958';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -909,17 +909,21 @@ for (const b of document.querySelectorAll('.nav')) b.onclick = () => {
   glide(row, el, () => settle(id));
 };
 tooltips();
-// On a wide screen the full-width panels (Boats, Rowability, Moon and tides) follow the others down the left column and the small
-// paired tiles keep the right column to themselves. On a phone everything is one column, in the order it always was.
+// The order of the full-width panels (Oliver, 21 Dec 2026): Conditions at a glance, then Rowability, Boats, Circulation pattern,
+// Tide, Conditions and finally Moon and tides. On a wide screen they make the left column and the small paired tiles keep the right
+// to themselves; on a phone it is one column, the paired tiles coming before Moon and tides.
 const wideScreen = matchMedia('(min-width: 720px)');
 function arrange() {
   const [left, right] = document.querySelectorAll('#app .board > .col');
   if (!left || !right) return;
-  if (wideScreen.matches) left.append($('boats'), $('rowability'), $('moon'));
-  else { right.prepend($('boats'), $('rowability')); right.append($('moon')); }
+  left.append($('glance'), $('rowability'), $('boats'), $('pattern-slot'), document.querySelector('#app .tile.tide'), document.querySelector('#app .tile.cond'));
+  if (wideScreen.matches) left.append($('moon')); else right.append($('panels'), $('moon'));
 }
 arrange();
-wideScreen.addEventListener('change', () => { arrange(); queueDraw(); });
+let wasWide = wideScreen.matches;   // also checked on resize: some browsers and emulators do not report the change
+const rearrange = () => { if (wideScreen.matches === wasWide) return; wasWide = wideScreen.matches; arrange(); queueDraw(); };
+wideScreen.addEventListener('change', rearrange);
+window.addEventListener('resize', rearrange);
 $('reset').onclick = () => setStart(roundTo(Date.now(), 30), true);   // back to today and now
 $('see-sources').onclick = () => openWindow({ title: 'Data sources', body: sources() });
 $('contact-author').onclick = openContact;

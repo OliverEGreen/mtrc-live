@@ -53,7 +53,7 @@ export const CONFIG = {
   },
 
   rain: {                 // mm per hour
-    drizzle: 0.1,
+    drizzle: 0.2,         // below this a forecast quarter-hour is a trace (0.03 mm in 15 minutes is 0.12 mm/h): dry, not rain
     light: 0.5,
     moderate: 2,
     heavy: 4,

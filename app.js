@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221111706';
-import { CONFIG } from './js/config.js?v=20261221111706';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221111706';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221111706';
-import { RIVER_LINE } from './js/river.js?v=20261221111706';
-import { airBetween } from './js/data.js?v=20261221111706';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221111706';
-import { W, m1, when, distance } from './ui/words.js?v=20261221111706';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221111706';
-import { applyGlass } from './glass.js?v=20261221111706';
+import * as store from './js/store.js?v=20261221112039';
+import { CONFIG } from './js/config.js?v=20261221112039';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221112039';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221112039';
+import { RIVER_LINE } from './js/river.js?v=20261221112039';
+import { airBetween } from './js/data.js?v=20261221112039';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221112039';
+import { W, m1, when, distance } from './ui/words.js?v=20261221112039';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221112039';
+import { applyGlass } from './glass.js?v=20261221112039';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -372,8 +372,8 @@ function rose(o) {
   const from = o.wind.dir, to = from + 180, [dx, dy] = pol(c, 46.5, from), [ix, iy] = pol(c, 28, from), [ox, oy] = pol(c, 27, to), [hx, hy] = pol(c, 48, to);
   return `<svg class="rose" viewBox="0 0 ${S} ${S}" role="img" aria-label="${W.wind}"><g stroke="var(--ink)" stroke-width=".9" fill="none">${ticks}</g>${letters}
     <circle cx="${c}" cy="${c}" r="27" fill="var(--pit)"/>
-    <g stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${dx.toFixed(1)} ${dy.toFixed(1)}L${ix.toFixed(1)} ${iy.toFixed(1)}M${ox.toFixed(1)} ${oy.toFixed(1)}L${hx.toFixed(1)} ${hy.toFixed(1)}"/><path transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${to})" d="M-5 7.2L0 0L5 7.2"/></g>
-    <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="4.6" fill="var(--ink)"/>
+    <g class="needle${o.wind.gust >= CONFIG.wind.gustFresh ? ' gusty' : ''}" style="--amp:${Math.min(14, 3 + (o.wind.gust - CONFIG.wind.gustFresh) * 0.5).toFixed(1)}deg;--dur:${Math.max(0.35, 1.2 - (o.wind.gust - CONFIG.wind.gustFresh) * 0.03).toFixed(2)}s"><g stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${dx.toFixed(1)} ${dy.toFixed(1)}L${ix.toFixed(1)} ${iy.toFixed(1)}M${ox.toFixed(1)} ${oy.toFixed(1)}L${hx.toFixed(1)} ${hy.toFixed(1)}"/><path transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${to})" d="M-5 7.2L0 0L5 7.2"/></g>
+    <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="4.6" fill="var(--ink)"/></g>
     <text x="${c}" y="${c - 1}" text-anchor="middle" font-size="18.2" font-weight="700" fill="var(--ink)">${Math.round(o.wind.sustained)}</text><text x="${c}" y="${c + 13}" text-anchor="middle" font-size="12.9" fill="var(--ink)">mph</text></svg>`;
 }
 function sunArc(o) {
@@ -598,8 +598,9 @@ function drawRowability(o) {
 function seaLine(cm) {
   const VW = 170, VH = 36, mid = 18, A = Math.min(13, 1 + cm * 0.95), waves = cm < 3 ? 2 : cm < 10 ? 3.5 : 5.5, k = cm < 10 ? 0.12 : 0.3;
   let d = '';
-  for (let x = 0; x <= VW; x += 1) { const th = (x / VW) * waves * 2 * Math.PI; d += `${x ? 'L' : 'M'}${x} ${(mid - (A * (Math.cos(th) + k * Math.cos(2 * th))) / (1 + k)).toFixed(2)}`; }
-  return `<div class="seabox"><svg viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none" role="img" aria-label="Waves"><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".75" vector-effect="non-scaling-stroke"/></svg></div>`;
+  const wl = VW / waves, dur = cm < 3 ? 7 : cm < 10 ? 4 : 2.4;      // the choppier, the faster it rolls
+  for (let x = -Math.ceil(wl); x <= VW; x += 1) { const th = (x / VW) * waves * 2 * Math.PI; d += `${x === -Math.ceil(wl) ? 'M' : 'L'}${x} ${(mid - (A * (Math.cos(th) + k * Math.cos(2 * th))) / (1 + k)).toFixed(2)}`; }
+  return `<div class="seabox"><svg viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none" role="img" aria-label="Waves"><path class="roll" style="--wl:${wl.toFixed(3)};--dur:${dur}s" d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".75" vector-effect="non-scaling-stroke"/></svg></div>`;
 }
 const tile = (title, body, say = '', cls = '') => `<section class="tile card ${cls}"><h2 class="t">${title}</h2>${body}${say ? `<p class="say">${say}</p>` : ''}</section>`;
 function drawPanels(o, st) {
@@ -684,7 +685,7 @@ function drawPanels(o, st) {
     tile('Visibility', vis == null ? '' : big(visText(vis)), vis == null ? none : visSay) +
     tile('UV index', uv == null ? '' : big(`${Math.round(uv)}`) + `<p class="word">${band(uv)}</p>${uvBar}`, uv == null ? none : uvSay) +
     tile(sun[0], big(hhmm(sun[1])) + sunArc(o), `${sun[2]}<br>${daySay}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
-    tile('Rain', o.sky ? big(`${o.sky.rainMm < 0.05 ? (o.sky.rain ? '<0.1' : '0') : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
+    tile('Rain', o.sky ? big(`${!o.sky.rain ? '0' : o.sky.rainMm < 0.05 ? '<0.1' : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
     tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
     (o.spills.length || o.spillsAway.length ? `<button class="tile card presses" type="button" data-open="${act(() => spillWindow([...o.spills, ...o.spillsAway], o))}"><h2 class="t">Sewage spills</h2>${sewFig}<p class="say">${sewSay}</p></button>` : tile('Sewage spills', sewFig, sewSay)) +   // pressable for the same window as its row in Conditions at a glance; the chevron is on that row only
     tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : down('events') ? '' : big('None'), todays.length ? todays.map(evTime).join('<br>') : nextEv ? evDate(nextEv) : down('events')) ;

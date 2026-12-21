@@ -1,31 +1,46 @@
 // The shared tooltip and window. One of each for the whole product; a page never builds its own.
-import { W } from './words.js?v=20261221100021';
+import { W } from './words.js?v=20261221102713';
 
-// ---- Tooltip: names an icon-only control after the pointer has rested on it for 2 seconds. Never on focus.
+// ---- Tooltip: a small dark label with an arrow toward its target. It shows once the pointer has rested on the target
+// for 2 seconds, never on focus. `data-tip` names an icon-only control. `data-explain` holds a sentence or two about a
+// word; that one also shows at once when the word is pressed (a finger, a click, Enter) and stays until the next press,
+// a scroll or Escape.
 const REST = 2000;
-let tip = null, tipTimer = 0;
-function hideTip() { clearTimeout(tipTimer); tip?.classList.remove('on'); }
+let tip = null, tipTimer = 0, shown = '', wasShown = '';
+function hideTip() { clearTimeout(tipTimer); tip?.classList.remove('on'); shown = ''; }
+function showTip(el, text, sentence) {
+  if (!tip) { tip = document.createElement('div'); tip.setAttribute('role', 'tooltip'); document.body.append(tip); }
+  tip.className = sentence ? 'tip explains' : 'tip';
+  tip.textContent = text;
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, vw = document.documentElement.clientWidth, gap = 9;
+  const left = Math.min(vw - w - 8, Math.max(8, r.left + r.width / 2 - w / 2));
+  // A sentence sits above its word, clear of the finger that pressed it; a name sits below its control. Either moves to the other side when short of room.
+  const above = sentence ? r.top - h - gap >= 8 : r.bottom + gap + h > window.innerHeight;
+  tip.style.left = `${Math.round(left)}px`;
+  tip.style.top = `${Math.round(above ? r.top - h - gap : r.bottom + gap)}px`;
+  tip.style.setProperty('--arrow', `${Math.round(Math.min(w - 14, Math.max(14, r.left + r.width / 2 - left)))}px`);
+  tip.classList.toggle('up', above);
+  tip.classList.add('on');
+  shown = text;
+}
 export function tooltips(root = document) {
-  tip = document.createElement('div');
-  tip.className = 'tip';
-  tip.setAttribute('role', 'tooltip');
-  document.body.append(tip);
+  const of = (e) => e.target.closest?.('[data-tip], [data-explain]');
   root.addEventListener('pointerover', (e) => {
     if (e.pointerType !== 'mouse') return;
-    const el = e.target.closest?.('[data-tip]');
+    const el = of(e), text = el && (el.dataset.explain || el.dataset.tip);
+    if (text && text === shown) return;                          // still on the word whose sentence is showing
     hideTip();
-    if (!el) return;
-    tipTimer = setTimeout(() => {
-      tip.textContent = el.dataset.tip;
-      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
-      const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2));
-      const top = r.bottom + 6 + h > window.innerHeight ? r.top - h - 6 : r.bottom + 6;
-      tip.style.left = `${Math.round(left)}px`;
-      tip.style.top = `${Math.round(top)}px`;
-      tip.classList.add('on');
-    }, REST);
+    if (el) tipTimer = setTimeout(() => showTip(el, text, 'explain' in el.dataset), REST);
   });
-  for (const type of ['pointerdown', 'keydown', 'scroll', 'pointerleave']) window.addEventListener(type, hideTip, true);
+  root.addEventListener('click', (e) => {
+    const el = e.target.closest?.('[data-explain]');
+    if (!el) return;
+    if (el.dataset.explain === wasShown) { wasShown = ''; return; }   // pressed while its sentence was showing: that press put it away
+    showTip(el, el.dataset.explain, true);
+  });
+  window.addEventListener('pointerdown', (e) => { wasShown = of(e)?.dataset.explain === shown ? shown : ''; hideTip(); }, true);
+  window.addEventListener('keydown', (e) => { wasShown = e.key === 'Escape' ? '' : wasShown; hideTip(); }, true);
+  for (const type of ['scroll', 'pointerleave', 'resize']) window.addEventListener(type, hideTip, true);
 }
 
 // ---- Window: one job, over a darkened page. Close sits bottom right and Escape closes it. A window that holds a
@@ -55,13 +70,26 @@ export function openWindow({ title, body, send, onOpen }) {
   // Content that runs past the window scrolls inside it, and fades at any edge with more beyond it.
   const edges = () => { box.classList.toggle('more-up', box.scrollTop > 1); box.classList.toggle('more-down', box.scrollTop + box.clientHeight < box.scrollHeight - 1); };
   // On a phone the keyboard covers the lower part of the screen: the window keeps to the part still in view.
-  const vv = window.visualViewport;
   // The page stays darkened all over; only the room the window is centred in shrinks. Left alone while the page is pinched larger.
+  const vv = window.visualViewport, head = scrim.querySelector('.window-head'), foot = scrim.querySelector('.window-foot');
   const fit = () => {
     if (vv && send) {
-      const plain = Math.abs(vv.scale - 1) < 0.01;
+      const plain = Math.abs(vv.scale - 1) < 0.01, under = plain ? Math.max(0, scrim.clientHeight - vv.offsetTop - vv.height) : 0;
       scrim.style.setProperty('--hid-top', `${plain ? Math.max(0, vv.offsetTop) : 0}px`);
-      scrim.style.setProperty('--hid-bottom', `${plain ? Math.max(0, scrim.clientHeight - vv.offsetTop - vv.height) : 0}px`);
+      scrim.style.setProperty('--hid-bottom', `${under}px`);
+      scrim.classList.toggle('tight', under > 120);              // a keyboard is up: the window draws in, to leave its content more room
+    }
+    const give = box.querySelector('[data-give]');               // the part of the content that gives up height first when room is short
+    if (give) {
+      give.style.height = '';
+      const cs = getComputedStyle(scrim), room = scrim.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const over = head.offsetHeight + box.scrollHeight + foot.offsetHeight - room;
+      if (over > 0) give.style.height = `${Math.max(parseFloat(getComputedStyle(give).minHeight) || 0, give.offsetHeight - over)}px`;
+    }
+    const at = document.activeElement;                           // the field being typed in stays in view
+    if (at && at !== box && box.contains(at)) {
+      const a = at.getBoundingClientRect(), b = box.getBoundingClientRect();
+      if (a.bottom > b.bottom - 6) box.scrollTop += a.bottom - b.bottom + 6; else if (a.top < b.top + 6) box.scrollTop -= b.top + 6 - a.top;
     }
     edges();
   };
@@ -88,6 +116,7 @@ export function openWindow({ title, body, send, onOpen }) {
   scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) close(); });
   document.addEventListener('keydown', onKey, true);
   box.addEventListener('scroll', edges, { passive: true });
+  box.addEventListener('focusin', () => setTimeout(fit, 0));
   window.addEventListener('resize', fit);
   if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
   document.body.append(scrim);
@@ -95,6 +124,6 @@ export function openWindow({ title, body, send, onOpen }) {
   scrim.offsetWidth;            // start the fade from the hidden state
   scrim.classList.add('on');
   (box.querySelector('input, textarea') || btn).focus({ preventScroll: true });   // into the first field, where there is one
-  onOpen?.({ close, send: go, win, edges });
+  onOpen?.({ close, send: go, win, fit });
   return close;
 }

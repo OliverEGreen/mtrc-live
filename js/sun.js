@@ -1,6 +1,6 @@
 // Sun and moon positions from standard low-precision astronomical formulas
 // (accurate to about a minute for rise/set times, which is plenty here).
-import { DAY, MIN } from './time.js?v=20261221100021';
+import { DAY, MIN, parts } from './time.js?v=20261221102713';
 
 const RAD = Math.PI / 180;
 const OBLIQ = RAD * 23.4397;
@@ -89,4 +89,26 @@ export function moonEvents(fromMs, toMs) {
     prev = now;
   }
   return out;
+}
+
+// Which traditional name the full moon in a given UK day carries (a key for the page's words), or null when no full
+// moon falls in the day. One name for each month's full moon, in the list made common by almanacs; the Harvest Moon
+// for the full moon nearest the September equinox, whichever of September or October it falls in; a Blue Moon for
+// the second full moon in one calendar month.
+const MOONS = ['wolf', 'snow', 'worm', 'pink', 'flower', 'strawberry', 'buck', 'sturgeon', 'corn', 'hunter', 'beaver', 'cold'];
+const fullness = (ms) => moonPhase(ms).phase - 0.5;               // below zero before full, above it after
+function fullBetween(a, b) {                                      // the instant of full moon between a and b, by halving
+  for (let i = 0; i < 32; i++) { const m = (a + b) / 2; if (fullness(m) < 0) a = m; else b = m; }
+  return (a + b) / 2;
+}
+// The September equinox of a year: the mean formula in Meeus's Astronomical Algorithms, good to a quarter of an hour.
+const equinox = (y) => { const Y = (y - 2000) / 1000; return (2451810.21715 + 365242.01767 * Y - 0.11575 * Y * Y + 0.00337 * Y ** 3 + 0.00078 * Y ** 4 - 2440587.5) * DAY; };
+export function fullMoonName(dayStartMs, dayEndMs) {
+  const f = fullness(dayEndMs);
+  if (!(fullness(dayStartMs) < 0 && f >= 0 && f < 0.2)) return null;
+  const t = fullBetween(dayStartMs, dayEndMs), before = fullBetween(t - 31 * DAY, t - 28 * DAY), after = fullBetween(t + 28 * DAY, t + 31 * DAY);
+  const p = parts(t), q = parts(before), e = equinox(p.y), gap = (x) => Math.abs(x - e);
+  if (gap(t) < gap(before) && gap(t) <= gap(after)) return 'harvest';
+  if (q.y === p.y && q.m === p.m) return 'blue';
+  return MOONS[p.m - 1];
 }

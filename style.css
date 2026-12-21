@@ -285,7 +285,7 @@ button.tile { display: block; width: 100%; text-align: left; transition: backgro
 .hcol.past { opacity: .55; }
 
 /* liquid glass: continuous corners, a specular rim, a soft inner glow; edge refraction is added by glass.js */
-.tile { position: relative; box-shadow: inset 0 0 22px -10px rgba(255, 255, 255, .35), 0 10px 30px -20px rgba(0, 0, 0, .55); }
+.tile { position: relative; box-shadow: inset 0 0 22px -10px rgba(255, 255, 255, .35), 0 4px 12px -2px rgba(0, 0, 0, .14); }   /* a soft shadow that keeps the tile's own outline: a tighter one showed as a second, squarer corner under each tile */
 .tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
   background: linear-gradient(140deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, .1) 28%, rgba(255, 255, 255, .03) 62%, rgba(255, 255, 255, .32));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
@@ -480,6 +480,29 @@ body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
 .cyc-col.sel .cyc-bar i { background: var(--ink); opacity: 1; }
 .cyc-day { font-size: 11px; line-height: 16px; color: var(--ink-3); }
 .cyc-col.sel .cyc-day { color: var(--ink); font-weight: 600; }
+/* each named moon: its name set high in its row, and a short line from the name down to the moon */
+.cyc-col { position: relative; }
+.cyc-col > .cyc-tag { align-items: flex-start; }
+.cyc-col > .cyc-tag em, .cyc-col > .cyc-tag .cyc-word { line-height: 11px; }
+.cyc-col.named::before { content: ""; position: absolute; left: 50%; top: 13px; width: 1px; height: 5px; margin-left: -.5px; background: var(--ink-3); }
+/* springs and neaps: a little clear of the bar beneath, and pressable for what each means */
+.cyc-bar .cyc-tag { height: 13px; margin-bottom: 4px; }
+.cyc-word { position: relative; font-size: 11px; line-height: 13px; color: var(--ink-2); white-space: nowrap; cursor: pointer; transition: color .2s ease; }
+.cyc-word::after { content: ""; position: absolute; inset: -14px -12px; }
+@media (hover: hover) { .cyc-word:hover { color: var(--ink); } }
+/* a boat's verdict that can be pressed for its reasons */
+button.pill { position: relative; cursor: pointer; transition: background-color .2s ease; }
+button.pill::after { content: ""; position: absolute; inset: -11px -8px; }
+@media (hover: hover) { button.pill:hover { background: rgba(255, 255, 255, .22); } :root[data-ink="dark"] button.pill:hover { background: rgba(13, 27, 46, .15); } }
+button.pill:active { background: rgba(255, 255, 255, .22); }
+:root[data-ink="dark"] button.pill:active { background: rgba(13, 27, 46, .15); }
+/* the tooltip's arrow, and the wider form that holds a sentence or two */
+.tip::after { content: ""; position: absolute; left: var(--arrow, 50%); top: -4px; width: 8px; height: 8px; margin-left: -4px; background: inherit; transform: rotate(45deg); }
+.tip.up::after { top: auto; bottom: -4px; }
+.tip.explains { width: max-content; max-width: min(252px, calc(100vw - 16px)); padding: 9px 12px 10px; border-radius: 12px; line-height: 16px; box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(255, 255, 255, .1); }
+.tip.explains::after { box-shadow: -1px -1px 0 rgba(255, 255, 255, .1); }
+.tip.explains.up::after { box-shadow: 1px 1px 0 rgba(255, 255, 255, .1); }
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
 /* ---- one set of text sizes: 32 title, 30 figure, 16 text, 14 sentence, 12 small; 11 and 10 only inside the graphs ---- */
 .day b { font-size: 16px; }
 .day small { font-size: 12px; line-height: 15px; }
@@ -533,12 +556,25 @@ body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
 .form { display: grid; grid-template-columns: minmax(0, 1fr); }
 .form label { font-size: 12px; line-height: 16px; font-weight: 400; color: rgba(255, 255, 255, .6); margin: 0 0 6px; }
 .form input, .form textarea { display: block; width: 100%; margin: 0 0 14px; padding: 0 14px; border: 0; border-radius: 12px; background: #283347; color: #fff; font: inherit; font-size: 16px; line-height: 22px; -webkit-appearance: none; appearance: none; transition: background-color .2s ease; }
-.form input { height: 44px; }
-.form textarea { padding: 11px 14px; height: 132px; margin-bottom: 6px; resize: none; }
+.form input { height: 40px; }
+.form textarea { padding: 11px 14px; height: 132px; min-height: 58px; margin-bottom: 6px; resize: none; }   /* gives up height first when room is short (overlay.js) */
+/* a keyboard is up (overlay.js marks the layer "tight"): everything draws in, so the whole form stays in view above it */
+.scrim.tight { padding-top: calc(8px + var(--hid-top, 0px)); padding-bottom: calc(8px + var(--hid-bottom, 0px)); }
+.tight .window-head { padding: 12px 20px 6px; }
+.tight .window-body { padding: 2px 20px; }
+.tight .window-foot { padding: 6px 16px 10px; }
+.tight .form label { line-height: 14px; margin-bottom: 4px; }
+.tight .form input { margin-bottom: 10px; }
+.tight .form input.wrong { margin-bottom: 4px; }
+.tight .form .field-say { margin-bottom: 8px; }
+.tight .form textarea { padding: 9px 14px; line-height: 20px; margin-bottom: 4px; }
 @media (hover: hover) { .form input:hover, .form textarea:hover { background: #313c50; } }
-.form input:focus-visible, .form textarea:focus-visible { outline-offset: 0; }
-.form input.wrong { box-shadow: inset 0 0 0 1.5px #ff8a80; margin-bottom: 6px; }
+/* the field being typed in: a thin ring inside its own edge, so it follows the field's corners exactly */
+.form input:focus-visible, .form textarea:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .75); }
+.form input.wrong, .form input.wrong:focus-visible { box-shadow: inset 0 0 0 1.5px #ff8a80; }
+.form input.wrong { margin-bottom: 6px; }
 .form input:-webkit-autofill, .form input:-webkit-autofill:hover, .form input:-webkit-autofill:focus { -webkit-text-fill-color: #fff; caret-color: #fff; -webkit-box-shadow: inset 0 0 0 100px #283347; box-shadow: inset 0 0 0 100px #283347; }
+.form input:-webkit-autofill:focus-visible { -webkit-box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .75), inset 0 0 0 100px #283347; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .75), inset 0 0 0 100px #283347; }
 .form input.wrong:-webkit-autofill { -webkit-box-shadow: inset 0 0 0 1.5px #ff8a80, inset 0 0 0 100px #283347; box-shadow: inset 0 0 0 1.5px #ff8a80, inset 0 0 0 100px #283347; }
 .form .field-say, .form .form-say { margin: 0 0 14px; font-size: 14px; line-height: 19px; color: #fff; }
 .form .form-say { margin: 8px 0 6px; }

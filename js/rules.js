@@ -1,9 +1,9 @@
 // Turns tide, weather and light into the facts a rower needs for one outing.
 // No wording or presentation lives here: assess() returns numbers, times and plain codes.
-import { CONFIG } from './config.js?v=20261221100021';
-import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261221100021';
-import { weatherAt, airBetween } from './data.js?v=20261221100021';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261221100021';
+import { CONFIG } from './config.js?v=20261221102713';
+import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261221102713';
+import { weatherAt, airBetween } from './data.js?v=20261221102713';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261221102713';
 
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 export const compass = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
@@ -248,22 +248,23 @@ export function assess(start, ctx) {
   }
 
   // ---- Which boats can go out: 'go' | 'caution' | 'warning' for a single, a double and a quad
-  let boats = null;
+  let boats = null, boatsWhy = null;
   if (wind && sky) {
     const thunder = w.some((x) => x.code >= 95);
     sky.thunder = thunder;
-    boats = {};
+    boats = {}; boatsWhy = {};
     for (const cls of ['single', 'double', 'quad']) {
       const lim = CONFIG.boats[cls], cm = wind.waves.height * 100;
-      const over = (l) => wind.sustainedMax >= l.wind || wind.gust >= l.gust || cm >= l.waves;
-      let state = 'go';
-      if (over(lim.caution) || wind.againstTide || sky.fog === 'fog' || tideOut.low) state = 'caution';
-      if (tideOut.low === 'veryLow' || over(lim.warning) || (wind.whiteHorses && cls !== 'quad') || sky.fog === 'dense' || thunder) state = 'warning';
-      boats[cls] = state;
+      // Each reason is named by the very test that raises it, so the explanation can never differ from the verdict.
+      const over = (l) => [wind.sustainedMax >= l.wind && 'wind', wind.gust >= l.gust && 'gust', cm >= l.waves && 'waves'];
+      const caution = [...over(lim.caution), wind.againstTide && 'againstTide', sky.fog === 'fog' && 'fog', tideOut.low && 'low'].filter(Boolean);
+      const warning = [tideOut.low === 'veryLow' && 'veryLow', ...over(lim.warning), wind.whiteHorses && cls !== 'quad' && 'whiteHorses', sky.fog === 'dense' && 'denseFog', thunder && 'thunder'].filter(Boolean);
+      boats[cls] = warning.length ? 'warning' : caution.length ? 'caution' : 'go';
+      boatsWhy[cls] = warning.length ? warning : caution;        // the reasons for the state shown: [] for 'go'
     }
   }
 
   const ideal = !!(wind && wind.low && !tideOut.low && !sky.rain && !sky.fog && !light.lightsNeeded && !spills.length && wind.vsTide !== 'against' && wind.waves.height < 0.03);   // never beside a line that contradicts it: dark, a spill, wind against tide, chop
 
-  return { start, end, tide: tideOut, light, moon: { ...moon, name: moonName(moon.phase) }, wind, sky, uv, pollen, spills, spillsAway, events, live, boats, ideal };
+  return { start, end, tide: tideOut, light, moon: { ...moon, name: moonName(moon.phase) }, wind, sky, uv, pollen, spills, spillsAway, events, live, boats, boatsWhy, ideal };
 }

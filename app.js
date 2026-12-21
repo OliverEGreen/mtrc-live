@@ -1,13 +1,13 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221100021';
-import { CONFIG } from './js/config.js?v=20261221100021';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221100021';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261221100021';
-import { airBetween } from './js/data.js?v=20261221100021';
-import { phasesBetween, lowLevel } from './js/rules.js?v=20261221100021';
-import { W, m1, when, distance } from './ui/words.js?v=20261221100021';
-import { openWindow } from './ui/overlay.js?v=20261221100021';
-import { applyGlass } from './glass.js?v=20261221100021';
+import * as store from './js/store.js?v=20261221102713';
+import { CONFIG } from './js/config.js?v=20261221102713';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221102713';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName } from './js/sun.js?v=20261221102713';
+import { airBetween } from './js/data.js?v=20261221102713';
+import { phasesBetween, lowLevel } from './js/rules.js?v=20261221102713';
+import { W, m1, when, distance } from './ui/words.js?v=20261221102713';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221102713';
+import { applyGlass } from './glass.js?v=20261221102713';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -373,27 +373,50 @@ function moonPath(cx, cy, r, phase) {
   const k = Math.cos(2 * Math.PI * phase), waxing = phase < 0.5, rx = (Math.abs(k) * r).toFixed(2);
   return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--moon-dark)"/><path d="M${cx} ${cy - r}A${r} ${r} 0 0 ${waxing ? 1 : 0} ${cx} ${cy + r}A${rx} ${r} 0 0 ${(k > 0) === waxing ? 0 : 1} ${cx} ${cy - r}Z" fill="var(--moon-lit)"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--moon-edge)" stroke-width=".8"/>`;
 }
+// What springs and neaps are, shown when either word is pressed or the pointer rests on it.
+const TIDE_SAY = {
+  springs: 'Spring tides are the biggest: the highest high water, the lowest low water and the fastest flow. They come a day or two after a full or new moon.',
+  neaps: 'Neap tides are the smallest: high and low water are closest together and the flow is slowest. They come a day or two after a first or last quarter moon.',
+};
+// A small extra: pressing "Full moon" gives that moon's traditional name and what it is named after.
+const american = (name, month, after) => `The ${name}: the traditional North American name for ${month}'s full moon, after ${after}.`;
+const MOON_SAY = {
+  wolf: american('Wolf Moon', 'January', 'the wolves heard howling in midwinter'),
+  snow: american('Snow Moon', 'February', "the month's heavy snow"),
+  worm: american('Worm Moon', 'March', 'the worms that appear as the ground thaws'),
+  pink: american('Pink Moon', 'April', 'the pink phlox that flowers in spring'),
+  flower: american('Flower Moon', 'May', 'the flowers of late spring'),
+  strawberry: american('Strawberry Moon', 'June', 'the strawberry harvest'),
+  buck: american('Buck Moon', 'July', 'the new antlers bucks grow in summer'),
+  sturgeon: american('Sturgeon Moon', 'August', 'the sturgeon once caught in the Great Lakes in late summer'),
+  corn: american('Corn Moon', 'September', 'the corn harvest'),
+  beaver: american('Beaver Moon', 'November', 'the beavers building their winter dams'),
+  cold: american('Cold Moon', 'December', 'the long, cold nights of midwinter'),
+  harvest: 'The Harvest Moon: the full moon nearest the autumn equinox. Its light let farmers work late bringing in the harvest.',
+  hunter: "The Hunter's Moon: the full moon after the Harvest Moon, named for the hunting done by its light before winter.",
+  blue: 'A Blue Moon: the second full moon in one calendar month.',
+};
 function cycle(o, st) {
   // The chosen day sits in the middle, a week either side. Built from page elements, not one scaled picture,
-  // so its lettering is the same size as everywhere else. The nearest new, quarter or full moon is named over its picture.
+  // so its lettering is the same size as everywhere else. Each new, quarter and full moon in view is named over its
+  // picture, with a short line down to it: in nearly every fortnight that is the last one before the chosen day and the next one after.
   const n = 15, d0 = dayStart(o.start), first = addDays(d0, -7);
   const rangeOf = (d) => { const ev = (st.predicted || st.tide).events(d, addDays(d, 1)),   // the tables alone: springs and neaps are the moon's doing, not today's weather
     hs = ev.filter((e) => e.type === 'high').map((e) => e.h), ls = ev.filter((e) => e.type === 'low').map((e) => e.h); return hs.length && ls.length ? Math.max(...hs) - Math.min(...ls) : 0; };
   const wide = Array.from({ length: n + 6 }, (_, i) => rangeOf(addDays(first, i - 3)));   // three days beyond each end, so an edge is never mistaken for a peak
   const days = Array.from({ length: n }, (_, i) => { const d = addDays(first, i); return { d, range: wide[i + 3], phase: moonPhase(d + 12 * HOUR).phase }; });
-  const max = Math.max(...days.map((x) => x.range)), min = Math.min(...days.map((x) => x.range));
   const turnOf = (i, pick) => { const near = wide.slice(i, i + 7); return near.every((v) => v > 0) && near.indexOf(pick(...near)) === 3; };   // the largest (or smallest) range of the week centred on it
-  let named = null;
-  days.forEach((x, i) => {
+  const named = days.map((x) => {                                // the day on which the moon reaches new, a quarter or full
     const a = moonPhase(x.d).phase, b = moonPhase(addDays(x.d, 1)).phase;
-    const name = a > 0.9 && b < 0.1 ? 'New moon' : a < 0.25 && b >= 0.25 ? 'First quarter' : a < 0.5 && b >= 0.5 ? 'Full moon' : a < 0.75 && b >= 0.75 ? 'Last quarter' : '';
-    if (name && (!named || Math.abs(i - 7) <= Math.abs(named.i - 7))) named = { i, name };
+    return a > 0.9 && b < 0.1 ? 'New moon' : a < 0.25 && b >= 0.25 ? 'First quarter' : a < 0.5 && b >= 0.5 ? 'Full moon' : a < 0.75 && b >= 0.75 ? 'Last quarter' : '';
   });
   const H = (r) => Math.max(6, 8 + ((r - 2.6) / (6.4 - 2.6)) * 40), edge = (i) => (i < 2 ? ' at-start' : i > n - 3 ? ' at-end' : '');
-  return `<div class="cyc" role="img" aria-label="${W.moon}">` + days.map((x, i) => `<div class="cyc-col${x.d === d0 ? ' sel' : ''}">
-      <span class="cyc-tag${edge(i)}">${named && named.i === i ? `<em>${named.name}</em>` : ''}</span>
+  const word = (w) => `<button class="cyc-word" type="button" data-explain="${esc(TIDE_SAY[w])}" aria-label="${cap(w)}. ${esc(TIDE_SAY[w])}">${w}</button>`;
+  const label = (x, name) => { const say = name === 'Full moon' && MOON_SAY[fullMoonName(x.d, addDays(x.d, 1))]; return say ? `<button class="cyc-word" type="button" data-explain="${esc(say)}" aria-label="${name}. ${esc(say)}">${name}</button>` : `<em>${name}</em>`; };
+  return `<div class="cyc" role="group" aria-label="${W.moon}">` + days.map((x, i) => `<div class="cyc-col${x.d === d0 ? ' sel' : ''}${named[i] ? ' named' : ''}">
+      <span class="cyc-tag${edge(i)}">${named[i] ? label(x, named[i]) : ''}</span>
       <svg class="cyc-moon" viewBox="0 0 16 16">${moonPath(8, 8, 6.5, x.phase)}</svg>
-      <span class="cyc-bar"><span class="cyc-tag${edge(i)}">${turnOf(i, Math.max) ? '<em>springs</em>' : turnOf(i, Math.min) ? '<em>neaps</em>' : ''}</span><i style="height:${H(x.range).toFixed(0)}px"></i></span>
+      <span class="cyc-bar"><span class="cyc-tag${edge(i)}">${turnOf(i, Math.max) ? word('springs') : turnOf(i, Math.min) ? word('neaps') : ''}</span><i style="height:${H(x.range).toFixed(0)}px"></i></span>
       <span class="cyc-day">${shortDay(x.d + 12 * HOUR).d}</span></div>`).join('') + `</div>`;
 }
 const card = (title, big, sub = '', cls = '', extra = '') => `<section class="tile card ${cls}"><h2 class="t">${title}</h2>${extra}${big !== '' ? `<p class="big">${big}</p>` : ''}${sub ? `<p class="sub">${sub}</p>` : ''}</section>`;
@@ -412,7 +435,15 @@ function drawBoats(o) {
   const b = $('boats');
   b.hidden = !o.boats;
   if (!o.boats) return;
-  b.innerHTML = `<h2 class="t">Boats</h2><div class="boatrow">` + Object.entries(o.boats).map(([cls, state]) => `<div class="boat">${boatIcon(cls)}<b>${cap(cls)}</b>${pill(STATE[state][1], STATE[state][0])}</div>`).join('') + `</div>`;
+  // A boat at Caution or Not recommended can be pressed for why: the reasons the rule itself gave, in the figures it used.
+  const say = {
+    wind: `wind up to ${Math.round(o.wind.sustainedMax)} mph`, gust: `gusts of ${Math.round(o.wind.gust)} mph`, waves: `waves of about ${Math.round(o.wind.waves.height * 100)} cm`,
+    againstTide: 'wind against the tide', whiteHorses: 'white horses likely', fog: `fog (visibility ${visText(o.sky.visibility)})`, denseFog: `dense fog (visibility ${visText(o.sky.visibility)})`, thunder: 'thunder',
+    low: `low tide (${m1(o.tide.lowest.h)} m)`, veryLow: `extremely low tide (${m1(o.tide.lowest.h)} m)`,
+  };
+  const why = (cls) => { const l = o.boatsWhy[cls].map((k) => say[k]); return l.length ? `${cap(l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0])}.` : ''; };
+  const verdict = (cls, state) => { const w = why(cls); return w ? `<button class="pill ${STATE[state][0]}" type="button" data-explain="${esc(w)}" aria-label="${STATE[state][1]}. ${esc(w)}">${STATE[state][1]}</button>` : pill(STATE[state][1], STATE[state][0]); };
+  b.innerHTML = `<h2 class="t">Boats</h2><div class="boatrow">` + Object.entries(o.boats).map(([cls, state]) => `<div class="boat">${boatIcon(cls)}<b>${cap(cls)}</b>${verdict(cls, state)}</div>`).join('') + `</div>`;
 }
 function seaLine(cm) {
   const VW = 170, VH = 36, mid = 18, A = Math.min(13, 1 + cm * 0.95), waves = cm < 3 ? 2 : cm < 10 ? 3.5 : 5.5, k = cm < 10 ? 0.12 : 0.3;
@@ -542,7 +573,7 @@ function contactForm() {
     <label for="cf-subject">Subject</label>
     <input id="cf-subject" name="_subject" type="text" autocomplete="off" maxlength="120">
     <label for="cf-message">Message</label>
-    <textarea id="cf-message" name="message" rows="5" maxlength="5000"></textarea>
+    <textarea id="cf-message" name="message" rows="5" maxlength="5000" data-give></textarea>
     <p class="form-say" role="alert" hidden>The message could not be sent.</p>`;
   const v = (n) => f.elements[n].value.trim();
   const mail = f.elements.email, mailSay = f.querySelector('.field-say');
@@ -552,7 +583,7 @@ function contactForm() {
     const wrong = left && v('email') !== '' && !isEmail(v('email'));
     mailSay.hidden = !wrong; mail.classList.toggle('wrong', wrong); mail.setAttribute('aria-invalid', wrong);
     if (ui?.send) ui.send.disabled = busy || !f.ready();
-    ui?.edges();
+    ui?.fit();
   };
   f.addEventListener('input', f.check);
   mail.addEventListener('blur', () => { left = true; f.check(); });
@@ -570,7 +601,7 @@ function contactForm() {
         const done = document.createElement('div');
         done.className = 'done'; done.setAttribute('role', 'status');
         done.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p>Message sent.</p>';
-        f.replaceWith(done); ui.send.remove(); ui.edges();
+        f.replaceWith(done); ui.send.remove(); ui.fit();
         ui.win.querySelector('.btn').focus({ preventScroll: true });
       }, () => { busy = false; say.hidden = false; showBusy(); f.check(); });
   });
@@ -649,6 +680,7 @@ for (const b of document.querySelectorAll('.nav')) b.onclick = () => {
   for (let k = 0; k < 3 && el; k++) el = (dir > 0 ? el.nextElementSibling : el.previousElementSibling) || el;
   glide(row, el, () => settle(id));
 };
+tooltips();
 $('see-sources').onclick = () => openWindow({ title: 'Data sources', body: sources() });
 $('contact-author').onclick = openContact;
 $('seg').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; draw(); } };

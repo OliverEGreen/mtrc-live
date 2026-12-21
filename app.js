@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221112459';
-import { CONFIG } from './js/config.js?v=20261221112459';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221112459';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221112459';
-import { RIVER_LINE } from './js/river.js?v=20261221112459';
-import { airBetween } from './js/data.js?v=20261221112459';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221112459';
-import { W, m1, when, distance } from './ui/words.js?v=20261221112459';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221112459';
-import { applyGlass } from './glass.js?v=20261221112459';
+import * as store from './js/store.js?v=20261221112725';
+import { CONFIG } from './js/config.js?v=20261221112725';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221112725';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221112725';
+import { RIVER_LINE } from './js/river.js?v=20261221112725';
+import { airBetween } from './js/data.js?v=20261221112725';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221112725';
+import { W, m1, when, distance } from './ui/words.js?v=20261221112725';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221112725';
+import { applyGlass } from './glass.js?v=20261221112725';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -238,6 +238,7 @@ function drawGlance(o) {
   if (o.tide.low) add(o.tide.low === 'veryLow' ? 'Extremely low tide.' : 'Low tide.', `${m1(o.tide.lowest.h)} m`, o.tide.low === 'veryLow' ? 'red' : 'amber');
   if (o.tide.atWoodOnReturn) add('The wood', 'At the wood on return', 'amber');
   if (o.wind?.whiteHorses) add('White horses', 'Likely', 'amber');
+  if (o.sky?.rain === 'heavy') add(hourPassed(o) ? 'There was heavy rain.' : 'Heavy rain is expected.', `${o.sky.rainMm.toFixed(1)} mm`, 'amber');   // the Met Office's heavy: 4 mm an hour or more
   if (o.wind && o.wind.gust >= CONFIG.wind.gustFresh && o.wind.gust < CONFIG.wind.gustSevere) add(hourPassed(o) ? 'There were strong gusts.' : 'Strong gusts are expected.', `${Math.round(o.wind.gust)} mph`, o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : 'amber');
   if (o.tide.belowWood) { const c = o.tide.woodCross[0]; add('Water is below the wood.', c ? `${c.dir === 'falling' ? 'From' : 'Until'} ${hhmm(c.t)}` : ''); }
   if (o.light.lightsNeeded) add('Lights are needed for night rowing.', '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));
@@ -630,7 +631,7 @@ function drawPanels(o, st) {
   else if (pl.lv === 0) { const rest = airBetween(st.air, o.start, addDays(dayStart(o.start), 1) - 1); if (rest && pollenLevel(rest).lv === 0) pollenSay = 'Low for the rest of the day.'; }
   const pollenBar = pl.lv < 0 ? '' : `<div class="uvbar pollen"><i style="left:${((pl.lv + 0.5) / 4 * 100).toFixed(1)}%"></i></div>`;
   const wv = o.wind?.waves, cm = wv ? Math.round(wv.height * 100) : null;
-  const waveSay = cm == null ? '' : o.wind.whiteHorses ? 'White horses are likely.' : `The water is ${cm < 1 ? 'flat' : cm < 2 ? 'very still' : cm < 3 ? 'still' : cm < 6 ? 'slightly choppy' : cm < 10 ? 'choppy' : cm < 14 ? 'very choppy' : cm < 20 ? 'rough' : 'very rough'}.`;
+  const waveSay = cm == null ? '' : o.wind.whiteHorses ? (hourPassed(o) ? 'There were likely white horses.' : 'White horses expected.') : `The water is ${cm < 1 ? 'flat' : cm < 2 ? 'very still' : cm < 3 ? 'still' : cm < 6 ? 'slightly choppy' : cm < 10 ? 'choppy' : cm < 14 ? 'very choppy' : cm < 20 ? 'rough' : 'very rough'}.`;
   const vis = o.sky?.visibility, visSay = vis == null ? '' : `Visibility is ${vis < 1000 ? 'very poor' : vis < 4000 ? 'poor' : vis < 10000 ? 'moderate' : vis < 20000 ? 'good' : vis < 40000 ? 'very good' : 'excellent'}.`;   // the Met Office's visibility bands
   const dR = o.sky ? Math.round(o.sky.feels) - Math.round(o.sky.feelsTemp) : 0, fr = Math.min(1, Math.abs(dR) / 8);
   const feelsSay = dR < 0 ? (o.wind && o.wind.sustained >= 8 ? 'Wind is making it feel colder.' : 'It feels colder than the actual temperature.') : dR > 0 ? 'It feels warmer than the actual temperature.' : 'Similar to the actual temperature.';
@@ -846,6 +847,7 @@ tooltips();
 const wideScreen = matchMedia('(min-width: 720px)');
 function arrange() {
   const [left, right] = document.querySelectorAll('#app .board > .col');
+  if (!left || !right) return;
   if (wideScreen.matches) left.append($('boats'), $('rowability'), $('moon'));
   else { right.prepend($('boats'), $('rowability')); right.append($('moon')); }
 }

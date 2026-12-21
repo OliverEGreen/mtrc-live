@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221104438';
-import { CONFIG } from './js/config.js?v=20261221104438';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221104438';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221104438';
-import { RIVER_LINE } from './js/river.js?v=20261221104438';
-import { airBetween } from './js/data.js?v=20261221104438';
-import { phasesBetween, lowLevel } from './js/rules.js?v=20261221104438';
-import { W, m1, when, distance } from './ui/words.js?v=20261221104438';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221104438';
-import { applyGlass } from './glass.js?v=20261221104438';
+import * as store from './js/store.js?v=20261221105045';
+import { CONFIG } from './js/config.js?v=20261221105045';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221105045';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221105045';
+import { RIVER_LINE } from './js/river.js?v=20261221105045';
+import { airBetween } from './js/data.js?v=20261221105045';
+import { phasesBetween, lowLevel } from './js/rules.js?v=20261221105045';
+import { W, m1, when, distance } from './ui/words.js?v=20261221105045';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221105045';
+import { applyGlass } from './glass.js?v=20261221105045';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -56,7 +56,10 @@ function paintSky(o) {
   const g = hex(mix(pal[0], light && bright ? '#ffffff' : '#081428', light && bright ? 0.55 : 0.35)); r.style.setProperty('--glass', `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${light && bright ? 0.62 : alt <= -7 ? 0.5 : 0.6})`);
   if (alt <= -7 && !(light && bright)) r.style.setProperty('--glass', 'rgba(255, 255, 255, .09)');
   r.style.setProperty('--glow', glow); r.style.setProperty('--glow-x', `${(8 + 84 * frac).toFixed(0)}%`); r.style.setProperty('--glow-y', `${Math.max(12, 66 - alt * 2.4).toFixed(0)}%`);
+  // Kept for the next visit (index.html reads it before anything is drawn), so the page opens in these colours, not the stylesheet's night.
+  if (!m) { const kept = JSON.stringify({ css: r.style.cssText, ink: r.dataset.ink || '', sky: r.dataset.sky || '', bar }); if (kept !== lastSky) { lastSky = kept; try { localStorage.setItem('mtrc-sky', kept); } catch { /* private browsing */ } } }
 }
+let lastSky = '';
 
 // ---------- time
 const BACK = 7, AHEAD = 14;          // days either side of today that the date and time rows reach
@@ -215,6 +218,8 @@ const stale = (st, k) => !!st.failed[k] && Date.now() - (st.updated[k] || 0) > 3
 const lastRead = (st, k) => `Last read ${stamp(st.updated[k], { start: Date.now() })}`;
 const evTime = (e) => (e.from ? (e.to ? `${e.from}–${e.to}` : `From ${e.from}`) : 'All day');
 const hourPassed = (o) => o.end < Date.now();
+// What a place with no forecast says: never "no forecast" while the forecast is still on its way.
+const noWx = (st) => (!st.updated.wx && !st.failed.wx ? 'Loading.' : st.failed.wx ? W.forecastFailed : W.noForecast);
 const pill = (text, kind = '') => `<span class="pill ${kind}">${esc(text)}</span>`;
 function drawGlance(o) {
   const L = [];
@@ -321,7 +326,7 @@ function drawHourly(o) {
     cols.push({ t, h, sel: t === sel, label: t === sel && follow ? W.now : String(parts(t).hh).padStart(2, '0') });
     for (const d of [dayStart(t), dayStart(t + HOUR)]) { const s = sunTimes(d, lat, lon); for (const [k, v] of [['Sunrise', s.sunrise], ['Sunset', s.sunset]]) if (v > t && v <= t + HOUR && !cols.some((c) => c.sun === v)) cols.push({ sun: v, kind: k, label: hhmm(v) }); }
   }
-  if (!cols.length) { $('hourly').innerHTML = `<p class="sub">${store.getState().failed.wx ? W.forecastFailed : W.noForecast}</p>`; return; }
+  if (!cols.length) { $('hourly').innerHTML = `<p class="sub">${noWx(store.getState())}</p>`; return; }
   const sunPic = (k) => `<svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 18h16" stroke="var(--ink)" stroke-width="1.6" stroke-linecap="round"/><path d="M6.5 18a5.5 5.5 0 0 1 11 0z" fill="var(--sun)"/><path d="M12 ${k === 'Sunset' ? '4.5v5m-2.2-2.2L12 9.5l2.2-2.2' : '9.5v-5m-2.2 2.2L12 4.5l2.2 2.2'}" stroke="var(--sun)" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   let strip = '';
   if (view === 'wind') {
@@ -604,7 +609,7 @@ function drawPanels(o, st) {
   // "Tide changes direction in 25 minutes" (Oliver, 20 Dec 2026: better than a clock time). Counted from now when looking
   // at the present, and from the start of the chosen hour otherwise, to the nearest five minutes.
   const turnSay = (p) => `${p.pattern === 'low' ? 'Tide drops below the wood' : 'Tide changes direction'} in ${Math.max(5, Math.round((p.from - (live ? Date.now() : o.start)) / MIN / 5) * 5)} minutes`;
-  const big = (x) => `<p class="big">${x}</p>`, none = st.failed.wx || st.failed.air ? W.forecastFailed : W.noForecast;   // a tile with nothing to show says so
+  const big = (x) => `<p class="big">${x}</p>`, none = !st.updated.wx && !st.failed.wx ? 'Loading.' : st.failed.wx || st.failed.air ? W.forecastFailed : W.noForecast;   // a tile with nothing to show says so
   let rainSay = '';
   if (o.sky && !o.sky.rain) {
     const next = store.weatherSeries(o.end, store.forecastEnd(), 15).find((x) => x.rate >= CONFIG.rain.drizzle);
@@ -615,7 +620,7 @@ function drawPanels(o, st) {
   $('pattern-slot').innerHTML =
     `<button class="tile card wide" id="pattern" type="button"><h2 class="t">${W.pattern}</h2><span class="pattern"><span class="name"><b>${esc(W.patterns[first])}</b>${ph[1] ? `<span class="turns">${ph.slice(1).map((p) => pill(turnSay(p), 'amber')).join('')}</span>` : `<small>${esc(W.patternNotes[first])}</small>`}</span><i class="more"></i></span></button>`;
   $('panels').innerHTML =
-    `<section class="tile card windt"><h2 class="t">${W.wind}</h2><div class="windpair">${rose(o)}${RIVER}</div>${o.wind ? `<p class="fact">${windSay}</p>${o.wind.vsTide === 'against' ? `<p class="fact">${pill('The wind is moving against the tide.', 'amber')}</p>` : o.wind.vsTide === 'with' ? `<p class="say">The wind is moving with the tide.</p>` : ''}` : `<p class="say">${st.failed.wx ? W.forecastFailed : W.noForecast}</p>`}</section>` +
+    `<section class="tile card windt"><h2 class="t">${W.wind}</h2><div class="windpair">${rose(o)}${RIVER}</div>${o.wind ? `<p class="fact">${windSay}</p>${o.wind.vsTide === 'against' ? `<p class="fact">${pill('The wind is moving against the tide.', 'amber')}</p>` : o.wind.vsTide === 'with' ? `<p class="say">The wind is moving with the tide.</p>` : ''}` : `<p class="say">${noWx(st)}</p>`}</section>` +
     tile('Waves', cm == null ? '' : big(`${cm} cm`) + seaLine(cm), cm == null ? none : waveSay) +
     tile('Feels like', o.sky ? big(`${Math.round(o.sky.feels)}°`) + feelsBar : '', o.sky ? feelsSay : none) +
     tile('Visibility', vis == null ? '' : big(visText(vis)), vis == null ? none : visSay) +
@@ -623,7 +628,7 @@ function drawPanels(o, st) {
     tile(sun[0], big(hhmm(sun[1])) + sunArc(o), `${sun[2]}<br>${daySay}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
     tile('Rain', o.sky ? big(`${o.sky.rainMm < 0.05 ? (o.sky.rain ? '<0.1' : '0') : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
     tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
-    (o.spills.length || o.spillsAway.length ? `<button class="tile card opens" type="button" data-open="${act(() => spillWindow([...o.spills, ...o.spillsAway], o))}"><h2 class="t">Sewage spills</h2>${sewFig}<p class="say">${sewSay}</p><i class="more"></i></button>` : tile('Sewage spills', sewFig, sewSay)) +
+    (o.spills.length || o.spillsAway.length ? `<button class="tile card presses" type="button" data-open="${act(() => spillWindow([...o.spills, ...o.spillsAway], o))}"><h2 class="t">Sewage spills</h2>${sewFig}<p class="say">${sewSay}</p></button>` : tile('Sewage spills', sewFig, sewSay)) +   // pressable for the same window as its row in Conditions at a glance; the chevron is on that row only
     tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : down('events') ? '' : big('None'), todays.length ? todays.map(evTime).join('<br>') : nextEv ? evDate(nextEv) : down('events')) +
     `<section class="tile card wide cycle"><h2 class="t">Moon and tides</h2>${cycle(o, st)}</section>`;
   $('pattern').onclick = () => {
@@ -840,5 +845,15 @@ function queueDraw() {
   queued = setTimeout(go, 250);
 }
 store.subscribe(queueDraw);
-store.start();
+// The page is drawn out of sight behind an outline of itself (index.html) and shown whole once the first feeds have
+// all arrived or failed, so nothing jumps as they come in one by one. After 6 seconds it is shown with whatever has arrived.
+let revealed = false;
+function reveal() {
+  if (revealed) return;
+  revealed = true;
+  try { draw(); } finally { document.documentElement.classList.add('ready'); }   // shown even if a drawing fails, as it was before the outline
+  setTimeout(() => $('skel')?.remove?.(), 400);
+}
+store.start().then(reveal, reveal);
+setTimeout(reveal, 6000);
 setInterval(() => { if (follow && !document.hidden) queueDraw(); }, 30000);

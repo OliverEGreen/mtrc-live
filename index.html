@@ -5,11 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1127">
 <title>MTRC Live</title>
-<link rel="stylesheet" href="style.css?v=20261221104438">
+<script>/* the sky as it was last painted, so the first thing drawn is already in the right colours */try{var s=JSON.parse(localStorage.getItem('mtrc-sky')),r=document.documentElement;if(s){r.style.cssText=s.css;if(s.ink)r.dataset.ink=s.ink;if(s.sky)r.dataset.sky=s.sky;if(s.bar)document.querySelector('meta[name="theme-color"]').content=s.bar}}catch(e){}</script>
+<link rel="stylesheet" href="style.css?v=20261221105045">
 </head>
 <body>
 <div class="sky"></div>
+<!-- An outline of the page, shown while the first feeds load. The real page is drawn beneath it, out of sight, and
+     shown whole once they have arrived (app.js), so nothing jumps about as they come in one by one. -->
+<div class="page" id="skel" aria-hidden="true">
+  <p class="title">MTRC Live</p>
+  <div class="pick"><div class="pick-in"><div class="sk-days"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><hr class="sep"><div class="sk-hours"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+  <div class="board">
+    <div class="col"><div class="tile sk sk-glance"><span></span><span></span><span></span></div><div class="tile sk sk-tide"><span></span><span></span><span></span></div><div class="tile sk sk-pattern"><span></span><span></span><span></span></div><div class="tile sk sk-cond"><span></span><span></span><span></span></div></div>
+    <div class="col"><div class="tile sk sk-boats"><span></span><span></span><span></span></div><div class="grid"><div class="tile sk sk-a"><span></span><span></span><span></span></div><div class="tile sk sk-a"><span></span><span></span><span></span></div><div class="tile sk sk-b"><span></span><span></span><span></span></div><div class="tile sk sk-b"><span></span><span></span><span></span></div><div class="tile sk sk-c"><span></span><span></span><span></span></div><div class="tile sk sk-c"><span></span><span></span><span></span></div><div class="tile sk sk-d"><span></span><span></span><span></span></div><div class="tile sk sk-d"><span></span><span></span><span></span></div><div class="tile sk sk-d"><span></span><span></span><span></span></div><div class="tile sk sk-d"><span></span><span></span><span></span></div><div class="tile sk sk-moon"><span></span><span></span><span></span></div></div></div>
+  </div>
+</div>
 <div class="page" id="app"></div>
-<script type="module" src="app.js?v=20261221104438"></script>
+<script type="module" src="app.js?v=20261221105045"></script>
 </body>
 </html>

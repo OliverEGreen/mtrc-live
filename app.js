@@ -1,14 +1,13 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221134144';
-import { CONFIG } from './js/config.js?v=20261221134144';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221134144';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221134144';
-import { RIVER_LINE } from './js/river.js?v=20261221134144';
-import { airBetween } from './js/data.js?v=20261221134144';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221134144';
-import { W, m1, when, distance } from './ui/words.js?v=20261221134144';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221134144';
-import { applyGlass } from './glass.js?v=20261221134144';
+import * as store from './js/store.js?v=20261221173823';
+import { CONFIG } from './js/config.js?v=20261221173823';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221173823';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221173823';
+import { RIVER_LINE } from './js/river.js?v=20261221173823';
+import { airBetween } from './js/data.js?v=20261221173823';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221173823';
+import { W, m1, when, distance } from './ui/words.js?v=20261221173823';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221173823';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -923,6 +922,7 @@ window.addEventListener('scroll', () => { if (!barQueued) { barQueued = true; re
 window.addEventListener('resize', barEdge);
 // Each splash and each drop on the glass lands somewhere new every time it comes round, so the rain never repeats itself.
 for (const box of document.querySelectorAll('.splash, .drops')) box.addEventListener('animationiteration', (e) => {
+  if (!document.documentElement.dataset.rain) return;   // nothing to move while it is dry
   e.target.style.left = `${(3 + Math.random() * 92).toFixed(1)}%`;
   if (box.classList.contains('splash')) e.target.style.top = `${(8 + Math.random() * 88).toFixed(1)}%`;
 });
@@ -944,7 +944,6 @@ function draw() {
   actions = [];
   const o = store.outing(start);
   paintSky(o); rain(o); drawWhen(o); drawGlance(o); drawBoats(o); drawRowability(o); drawChart(o, st); drawHourly(o); drawPanels(o, st);
-  setTimeout(applyGlass, 0);
   watchMotion();
   barEdge();
 }
@@ -1060,7 +1059,13 @@ const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(q.get('at') || '');
 if (m) { start = londonTime(+m[1], +m[2], +m[3], +m[4], +m[5]); follow = false; }
 window.addEventListener('mtrc:show', (e) => { if (e.detail?.start) { start = e.detail.start; follow = false; } draw(); });   // lets a tool outside this file ask for a redraw
 dark.addEventListener('change', draw);
-let resizing = 0; window.addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(draw, 150); });   // turning the phone redraws to the new width
+// Only a change of width redraws, once the window has stopped changing: on a phone the browser's toolbar shrinking as the
+// page scrolls also counts as a resize, and redrawing every panel then made scrolling stutter.
+let resizing = 0, drawnWidth = window.innerWidth;
+window.addEventListener('resize', () => {
+  clearTimeout(resizing);
+  resizing = setTimeout(() => { if (window.innerWidth !== drawnWidth) { drawnWidth = window.innerWidth; draw(); } }, 250);
+});
 // Feeds arriving and the clock ticking redraw the page. Several feeds land within a second of each other, so they are
 // gathered into one redraw, and a redraw waits while the page is being scrolled, touched or a row is turning, so it
 // never lands in the middle of a movement (each one rebuilds every panel). A tap still redraws at once.

@@ -284,7 +284,7 @@ button.tile { display: block; width: 100%; text-align: left; transition: backgro
 
 .hcol.past { opacity: .55; }
 
-/* liquid glass: continuous corners, a specular rim, a soft inner glow; edge refraction is added by glass.js */
+/* liquid glass: continuous corners, a specular rim, a soft inner glow. The edge refraction once added by glass.js is gone (21 Dec 2026): redrawn behind every panel on every frame, it halved the frame rate in the rain and made each resize take seconds. */
 .tile { position: relative; box-shadow: inset 0 0 22px -10px rgba(255, 255, 255, .35), 0 4px 12px -2px rgba(0, 0, 0, .14); }   /* a soft shadow that keeps the tile's own outline: a tighter one showed as a second, squarer corner under each tile */
 .tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
   background: linear-gradient(140deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, .1) 28%, rgba(255, 255, 255, .03) 62%, rgba(255, 255, 255, .32));
@@ -715,7 +715,7 @@ html.ready #skel { opacity: 0; }
    In front: a few drops sliding slowly down the glass, as Apple Weather does. */
 :root { --rainc: rgba(255, 255, 255, .4); --dropc: rgba(255, 255, 255, .55); }
 :root[data-ink="dark"] { --rainc: rgba(30, 52, 84, .26); --dropc: rgba(30, 52, 84, .3); }
-.rain { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; }
+.rain { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 1.2s ease, visibility 0s linear 1.2s; }
 .rain .sheet { position: absolute; inset: -25%; transform: rotate(var(--tilt, 0deg)); transition: transform 1.2s ease; }
 .rain i { position: absolute; left: 0; right: 0; top: -320px; bottom: 0; background: var(--rainc); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='160'%3E%3Cpath d='M10 8v16M46 58v16M82 28v16M104 108v16M24 118v16M66 136v16M112 66v14M36 84v12M58 2v12M90 88v14' stroke='%23000' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='160'%3E%3Cpath d='M10 8v16M46 58v16M82 28v16M104 108v16M24 118v16M66 136v16M112 66v14M36 84v12M58 2v12M90 88v14' stroke='%23000' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") repeat; animation: fall .75s linear infinite; }
 .rain i + i { top: -260px; -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='130'%3E%3Cpath d='M14 20v10M52 70v10M76 8v10M30 100v10M64 112v10M84 52v8M6 64v8' stroke='%23000' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='130'%3E%3Cpath d='M14 20v10M52 70v10M76 8v10M30 100v10M64 112v10M84 52v8M6 64v8' stroke='%23000' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E"); opacity: .6; animation-duration: 1.1s; animation-name: fall2; }
@@ -748,7 +748,7 @@ html.ready #skel { opacity: 0; }
 .splash b:nth-child(14) { left: 26%; top: 39%; animation-delay: -0.15s; animation-duration: 1.64s; }
 :root[data-rain="drizzle"] .splash b:nth-child(n+4), :root[data-rain="light"] .splash b:nth-child(n+7), :root[data-rain="moderate"] .splash b:nth-child(n+11) { display: none; }
 /* drops on the glass: a bead with a faint wet trail above it, sliding down over the panels and fading out */
-.drops { position: fixed; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; }
+.drops { position: fixed; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 1.2s ease, visibility 0s linear 1.2s; }
 :root[data-rain] .drops { opacity: 1; }
 .drops b { position: absolute; top: 0; width: 4px; height: 6px; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; background: var(--dropc); box-shadow: inset 0 -1px 1px rgba(255, 255, 255, .35); animation: slide 12s cubic-bezier(.5, 0, .8, 1) infinite; }
 .drops b::before { content: ""; position: absolute; left: 1px; bottom: 4px; width: 2px; height: var(--len, 60px); border-radius: 1px; background: linear-gradient(to top, var(--dropc), transparent); opacity: .5; }
@@ -860,4 +860,5 @@ html.ready #skel { opacity: 0; }
   #app .pick-in > .rowwrap:nth-child(4) { position: relative; }
   #app .pick-in > .rowwrap:nth-child(4)::before { content: "Time"; position: absolute; left: 50%; top: var(--time-top, -15px); transform: translateX(-50%); font-size: 12px; line-height: 15px; font-weight: 600; color: var(--ink-3); pointer-events: none; }
 }
-
+/* Dry hours (21 Dec 2026): once faded out, the rain is hidden outright rather than left running unseen at nothing. */
+:root[data-rain] .rain, :root[data-rain] .drops { visibility: visible; transition: opacity 1.2s ease, visibility 0s; }

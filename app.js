@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221110304';
-import { CONFIG } from './js/config.js?v=20261221110304';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221110304';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221110304';
-import { RIVER_LINE } from './js/river.js?v=20261221110304';
-import { airBetween } from './js/data.js?v=20261221110304';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221110304';
-import { W, m1, when, distance } from './ui/words.js?v=20261221110304';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221110304';
-import { applyGlass } from './glass.js?v=20261221110304';
+import * as store from './js/store.js?v=20261221110657';
+import { CONFIG } from './js/config.js?v=20261221110657';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221110657';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221110657';
+import { RIVER_LINE } from './js/river.js?v=20261221110657';
+import { airBetween } from './js/data.js?v=20261221110657';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221110657';
+import { W, m1, when, distance } from './ui/words.js?v=20261221110657';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221110657';
+import { applyGlass } from './glass.js?v=20261221110657';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -168,6 +168,7 @@ function drawWhen(o) {
   for (let t = from; t < to; t += HOUR) hours.push(t);
   ROWS.days.list = days; ROWS.days.sel = Math.max(0, days.indexOf(d0));
   ROWS.hours.list = hours; ROWS.hours.sel = Math.max(0, hours.indexOf(sel)); ROWS.hours.nowT = follow ? sel : floorTo(Date.now(), 60);
+  $('reset').hidden = follow;                                   // shown only away from today and now
   for (const id of ['days', 'hours']) {
     const R = ROWS[id], row = $(id), chosen = `${R.list[0]}|${R.sel}`, moved = row._chosen !== chosen;
     // The day changed without a tap on the day row (an hour the other side of midnight was chosen): if the new day is
@@ -576,7 +577,8 @@ function drawRowability(o) {
       <p class="say">${r.storm ? `${pill(hourPassed(o) ? 'Storm. It was not safe to go out.' : 'Storm. Do not go out.', 'red')}` : r.off.length ? `Lowered mostly by ${why(r, 2)}.` : 'Nothing is holding it back.'}</p>` : `<p class="say">${noWx(store.getState())}</p>`;
   const cells = slots.map(({ t, r: s }) => {
     const tip = esc(rowExplain(s, hhmm(t))), sel = inHour(t) ? ' sel' : '';
-    const hourMark = parts(t).mm === 0 ? `<em>${hhmm(t).slice(0, 2)}</em>` : '<em></em>';
+    // the hours are labelled at their first bar; when the chosen hour is now (which can start on the half-hour), its first bar says Now instead
+    const hourMark = follow && t === slots.find((x) => inHour(x.t))?.t ? `<em>${W.now}</em>` : parts(t).mm === 0 && !(follow && inHour(t)) ? `<em>${hhmm(t).slice(0, 2)}</em>` : '<em></em>';
     return `<button class="rb${sel}${parts(t).mm === 0 ? ' hr' : ''}" type="button" data-explain="${tip}"><i style="height:${s ? 4 + s.score * 0.6 : 2}px;background:${s ? rowColour(s.score) : 'var(--hover)'}"></i><small>${s ? s.score : '–'}</small>${hourMark}</button>`;
   }).join('');
   $('rowhead').innerHTML = head;
@@ -788,7 +790,7 @@ $('app').innerHTML = `
     <div class="note" id="note"></div>
     <hr class="sep">
     <div class="rowwrap"><button class="nav" type="button" data-row="hours" data-dir="-1" aria-label="Earlier hour"><svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><div class="hours" id="hours" role="group" aria-label="${W.hourGroup}"></div><button class="nav" type="button" data-row="hours" data-dir="1" aria-label="Later hour"><svg viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>
-  </div></div>
+  </div><button class="reset" id="reset" type="button" hidden>Reset</button></div>
   <div class="board">
   <div class="col">
     <section class="tile" id="glance" hidden></section>
@@ -832,6 +834,7 @@ for (const b of document.querySelectorAll('.nav')) b.onclick = () => {
   glide(row, el, () => settle(id));
 };
 tooltips();
+$('reset').onclick = () => setStart(roundTo(Date.now(), 30), true);   // back to today and now
 $('see-sources').onclick = () => openWindow({ title: 'Data sources', body: sources() });
 $('contact-author').onclick = openContact;
 $('seg').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; draw(); } };

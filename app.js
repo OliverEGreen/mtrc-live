@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221111410';
-import { CONFIG } from './js/config.js?v=20261221111410';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221111410';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221111410';
-import { RIVER_LINE } from './js/river.js?v=20261221111410';
-import { airBetween } from './js/data.js?v=20261221111410';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221111410';
-import { W, m1, when, distance } from './ui/words.js?v=20261221111410';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221111410';
-import { applyGlass } from './glass.js?v=20261221111410';
+import * as store from './js/store.js?v=20261221111539';
+import { CONFIG } from './js/config.js?v=20261221111539';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221111539';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221111539';
+import { RIVER_LINE } from './js/river.js?v=20261221111539';
+import { airBetween } from './js/data.js?v=20261221111539';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221111539';
+import { W, m1, when, distance } from './ui/words.js?v=20261221111539';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221111539';
+import { applyGlass } from './glass.js?v=20261221111539';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -577,7 +577,7 @@ function drawRowability(o) {
   el.hidden = false;
   const r = rowability(o), step = 10, slots = rowSlots(o, step), inHour = (t) => t >= o.start && t < o.start + HOUR;
   const head = r ? `<button class="rowscore" type="button" data-explain="${esc(rowExplain(r, 'This hour'))}"><span class="big">${r.score}</span><span class="of">/100</span></button>
-      <p class="say">${r.storm ? `${pill(hourPassed(o) ? 'Storm. It was not safe to go out.' : 'Storm. Do not go out.', 'red')}` : r.off.length ? `Lowered mostly by ${why(r, 2)}.` : 'Nothing is holding it back.'}</p>` : `<p class="say">${noWx(store.getState())}</p>`;
+      <p class="say">${r.storm ? pill(hourPassed(o) ? 'Dangerous. It was not safe to go out.' : 'Dangerous. Do not go out.', 'red') : `<b class="rate">${rating(r)}.</b> ${r.off.length ? `Lowered mostly by ${why(r, 2)}.` : 'Nothing is holding it back.'}`}</p>` : `<p class="say">${noWx(store.getState())}</p>`;
   const cells = slots.map(({ t, r: s }) => {
     const tip = esc(rowExplain(s, hhmm(t))), sel = inHour(t) ? ' sel' : '';
     // the hours are labelled at their first bar; when the chosen hour is now (which can start on the half-hour), its first bar says Now instead

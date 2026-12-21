@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221113138';
-import { CONFIG } from './js/config.js?v=20261221113138';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221113138';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221113138';
-import { RIVER_LINE } from './js/river.js?v=20261221113138';
-import { airBetween } from './js/data.js?v=20261221113138';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221113138';
-import { W, m1, when, distance } from './ui/words.js?v=20261221113138';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221113138';
-import { applyGlass } from './glass.js?v=20261221113138';
+import * as store from './js/store.js?v=20261221113454';
+import { CONFIG } from './js/config.js?v=20261221113454';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221113454';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221113454';
+import { RIVER_LINE } from './js/river.js?v=20261221113454';
+import { airBetween } from './js/data.js?v=20261221113454';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221113454';
+import { W, m1, when, distance } from './ui/words.js?v=20261221113454';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221113454';
+import { applyGlass } from './glass.js?v=20261221113454';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -380,7 +380,7 @@ function rose(o) {
     <circle cx="${c}" cy="${c}" r="23.5" fill="var(--pit)"/>
     <g class="needle${shake(o.wind) ? ' gusty' : ''}" style="--amp:${(3 + 13 * shake(o.wind)).toFixed(1)}deg;--dur:${(1.1 - 0.7 * shake(o.wind)).toFixed(2)}s"><g stroke="var(--ink)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${dx.toFixed(1)} ${dy.toFixed(1)}L${ix.toFixed(1)} ${iy.toFixed(1)}M${ox.toFixed(1)} ${oy.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}"/><path transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${to})" d="M0 0L-4.2 7L4.2 7Z" fill="var(--ink)" stroke-width="1.2"/></g>
     <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="2.9" fill="var(--ink)"/></g>
-    <text x="${c}" y="${c - 1}" text-anchor="middle" font-size="18.2" font-weight="700" fill="var(--ink)">${Math.round(o.wind.sustained)}</text><text x="${c}" y="${c + 13}" text-anchor="middle" font-size="12.9" fill="var(--ink)">mph</text></svg>`;
+    <text x="${c}" y="${c - 1}" text-anchor="middle" font-size="18.2" font-weight="700" fill="var(--ink)">${Math.round(o.wind.sustained)}</text><text x="${c}" y="${c + 13.5}" text-anchor="middle" font-size="11" fill="var(--ink)">mph</text></svg>`;
 }
 function sunArc(o) {
   const VW = 170, VH = 58, mid = 30, A = 17, t0 = dayStart(o.start), t1 = addDays(t0, 1), noon = (o.light.sunrise + o.light.sunset) / 2;

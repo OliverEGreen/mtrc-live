@@ -1,5 +1,5 @@
 // The shared tooltip and window. One of each for the whole product; a page never builds its own.
-import { W } from './words.js?v=20261221113454';
+import { W } from './words.js?v=20261221113559';
 
 // ---- Tooltip: a small dark label with an arrow toward its target. It shows once the pointer has rested on the target
 // for 2 seconds, never on focus. `data-tip` names an icon-only control. `data-explain` holds a sentence or two about a

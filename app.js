@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221113454';
-import { CONFIG } from './js/config.js?v=20261221113454';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221113454';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221113454';
-import { RIVER_LINE } from './js/river.js?v=20261221113454';
-import { airBetween } from './js/data.js?v=20261221113454';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221113454';
-import { W, m1, when, distance } from './ui/words.js?v=20261221113454';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221113454';
-import { applyGlass } from './glass.js?v=20261221113454';
+import * as store from './js/store.js?v=20261221113559';
+import { CONFIG } from './js/config.js?v=20261221113559';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221113559';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221113559';
+import { RIVER_LINE } from './js/river.js?v=20261221113559';
+import { airBetween } from './js/data.js?v=20261221113559';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221113559';
+import { W, m1, when, distance } from './ui/words.js?v=20261221113559';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221113559';
+import { applyGlass } from './glass.js?v=20261221113559';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -776,6 +776,65 @@ function showBusy() {
   b.classList.toggle('busy', busy); b.setAttribute('aria-busy', busy);
   if (busy) b.setAttribute('aria-label', 'Sending'); else b.removeAttribute('aria-label');
 }
+// Report conditions: what can be seen from the club now, sent the same way as the contact form, with what the page shows for
+// the same moment, so the two can be compared and the page's thresholds tuned.
+const REPORT = {
+  rain: ['Dry', 'Drizzle', 'Rain', 'Heavy rain'],
+  wind: ['Calm', 'Light', 'Breezy', 'Windy', 'Very windy'],
+  water: ['Flat', 'Rippled', 'Choppy', 'Rough', 'White horses'],
+};
+let reportBusy = false, reportUi = null;
+function reportForm() {
+  const f = document.createElement('form');
+  f.id = 'report'; f.className = 'form'; f.noValidate = true;
+  const group = (k, label) => `<span class="label" id="rf-${k}">${label}</span><div class="choice" role="radiogroup" aria-labelledby="rf-${k}">${REPORT[k].map((v) => `<label><input type="radio" name="${k}" value="${v}"><span>${v}</span></label>`).join('')}</div>`;
+  f.innerHTML = `${group('rain', 'Rain')}${group('wind', 'Wind')}${group('water', 'The water')}
+    <label for="rf-note">Anything else</label>
+    <textarea id="rf-note" name="note" rows="3" maxlength="2000" data-give></textarea>
+    <p class="form-say" role="alert" hidden>The report could not be sent.</p>`;
+  const ready = () => ['rain', 'wind', 'water'].some((k) => f.elements[k].value) || f.elements.note.value.trim();
+  f.check = () => { if (reportUi?.send) reportUi.send.disabled = reportBusy || !ready(); reportUi?.fit(); };
+  f.addEventListener('input', f.check); f.addEventListener('change', f.check);
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (reportBusy || !ready()) return;
+    const now = Date.now(), o = store.outing(floorTo(now, 10)), st = store.getState(), r = rowability(o), say = f.querySelector('.form-say');
+    const data = new FormData();
+    data.set('_subject', `MTRC Live report: ${shortDay(now).wd} ${shortDay(now).d} ${shortDay(now).mon} ${hhmm(now)}`);
+    for (const k of ['rain', 'wind', 'water']) data.set(`Seen: ${k}`, f.elements[k].value || '(not given)');
+    data.set('Seen: note', f.elements.note.value.trim() || '(none)');
+    const page = {
+      'Page: time': `${hhmm(now)}`,
+      'Page: wind': o.wind ? `${Math.round(o.wind.sustained)} mph (up to ${Math.round(o.wind.sustainedMax)}), gusts ${Math.round(o.wind.gust)} mph, from ${o.wind.compass}` : 'no forecast',
+      'Page: rain': o.sky ? `${o.sky.rain || 'none'}, ${o.sky.rainMm.toFixed(2)} mm in the hour` : 'no forecast',
+      'Page: waves': o.wind ? `${Math.round(o.wind.waves.height * 100)} cm${o.wind.whiteHorses ? ', white horses' : ''}${o.wind.vsTide ? `, wind ${o.wind.vsTide} the tide` : ''}` : 'no forecast',
+      'Page: visibility': o.sky ? visText(o.sky.visibility) : 'no forecast',
+      'Page: tide': `${m1(st.tide.height(now))} m, ${o.tide.phases[0].pattern === 'in' ? 'coming in' : 'going out'}`,
+      'Page: rowability': r ? `${r.score} (${rating(r)})` : 'no forecast',
+      'Page: forecast read': st.updated.wx ? hhmm(st.updated.wx) : 'never',
+    };
+    for (const [k, v] of Object.entries(page)) data.set(k, v);
+    reportBusy = true; say.hidden = true; reportUi.send.classList.add('busy');
+    fetch(CONTACT, { method: 'POST', headers: { Accept: 'application/json' }, body: data })
+      .then((res) => { if (!res.ok) throw new Error('not sent'); })
+      .then(() => {
+        reportBusy = false; reportDraft = null;
+        if (!f.isConnected) return;
+        const done = document.createElement('div');
+        done.className = 'done'; done.setAttribute('role', 'status');
+        done.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p>Report sent. Thank you.</p>';
+        f.replaceWith(done); reportUi.send.remove(); reportUi.fit();
+        reportUi.win.querySelector('.btn').focus({ preventScroll: true });
+      }, () => { reportBusy = false; reportUi.send.classList.remove('busy'); say.hidden = false; f.check(); });
+  });
+  return f;
+}
+let reportDraft = null;
+function openReport() {
+  const f = reportDraft || (reportDraft = reportForm());
+  openWindow({ title: 'Report conditions', body: f, send: { label: 'Send', form: f.id }, onOpen: (parts) => { reportUi = parts; reportUi.send.classList.toggle('busy', reportBusy); f.check(); } });
+}
+
 function openContact() {
   const f = draft || (draft = contactForm());
   openWindow({ title: 'Contact author', body: f, send: { label: 'Send', form: f.id }, onOpen: (parts) => { ui = parts; showBusy(); f.check(); } });
@@ -813,7 +872,7 @@ $('app').innerHTML = `
   </div>
   <div class="col"><section class="tile" id="boats" hidden></section><section class="tile card wide" id="rowability" hidden><h2 class="t">Rowability</h2><div class="rowhead" id="rowhead"></div><div class="hscroll rowstrip" id="rowstrip"></div></section><div class="grid" id="panels"></div><section class="tile card wide cycle" id="moon"></section></div>
   </div>
-  <footer class="about"><button class="footbtn" type="button" id="see-sources">See data sources</button><button class="footbtn" type="button" id="contact-author">Contact author</button></footer>`;
+  <footer class="about"><button class="footbtn report" type="button" id="report-conditions">Report conditions</button><button class="footbtn" type="button" id="see-sources">See data sources</button><button class="footbtn" type="button" id="contact-author">Contact author</button></footer>`;
 
 const pickHour = (b) => { if (b.textContent === W.now) setStart(roundTo(Date.now(), 30), true); else setStart(+b.dataset.t); };
 const pickDay = (b) => setStart(sameClock(+b.dataset.day));
@@ -858,6 +917,7 @@ wideScreen.addEventListener('change', () => { arrange(); queueDraw(); });
 $('reset').onclick = () => setStart(roundTo(Date.now(), 30), true);   // back to today and now
 $('see-sources').onclick = () => openWindow({ title: 'Data sources', body: sources() });
 $('contact-author').onclick = openContact;
+$('report-conditions').onclick = openReport;
 $('seg').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; draw(); } };
 for (const id of ['glance', 'boats', 'panels']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) actions[+b.dataset.open]?.(); });
 function mouseScroll(el, wheel) {

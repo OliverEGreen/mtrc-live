@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221133916';
-import { CONFIG } from './js/config.js?v=20261221133916';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221133916';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221133916';
-import { RIVER_LINE } from './js/river.js?v=20261221133916';
-import { airBetween } from './js/data.js?v=20261221133916';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221133916';
-import { W, m1, when, distance } from './ui/words.js?v=20261221133916';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221133916';
-import { applyGlass } from './glass.js?v=20261221133916';
+import * as store from './js/store.js?v=20261221134144';
+import { CONFIG } from './js/config.js?v=20261221134144';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221134144';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221134144';
+import { RIVER_LINE } from './js/river.js?v=20261221134144';
+import { airBetween } from './js/data.js?v=20261221134144';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221134144';
+import { W, m1, when, distance } from './ui/words.js?v=20261221134144';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221134144';
+import { applyGlass } from './glass.js?v=20261221134144';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -909,6 +909,24 @@ function openContact() {
   openWindow({ title: 'Contact author', body: f, send: { label: 'Send', form: f.id }, onOpen: (parts) => { ui = parts; showBusy(); f.check(); } });
 }
 
+// The front copy of the rain is cut off at the bar's lower edge, which moves while the title above it scrolls away.
+const frontRain = document.querySelector('.rain.front');
+let barAt = '';
+function barEdge() {
+  const b = document.querySelector('#app .pick')?.getBoundingClientRect().bottom;
+  if (!frontRain || b == null) return;
+  const v = `${Math.max(0, Math.round(b))}px`;
+  if (v !== barAt) { barAt = v; frontRain.style.setProperty('--bar-bottom', v); }   // set on the rain alone, so nothing else is restyled
+}
+let barQueued = false;
+window.addEventListener('scroll', () => { if (!barQueued) { barQueued = true; requestAnimationFrame(() => { barQueued = false; barEdge(); }); } }, { passive: true });
+window.addEventListener('resize', barEdge);
+// Each splash and each drop on the glass lands somewhere new every time it comes round, so the rain never repeats itself.
+for (const box of document.querySelectorAll('.splash, .drops')) box.addEventListener('animationiteration', (e) => {
+  e.target.style.left = `${(3 + Math.random() * 92).toFixed(1)}%`;
+  if (box.classList.contains('splash')) e.target.style.top = `${(8 + Math.random() * 88).toFixed(1)}%`;
+});
+
 // The waves and the compass needle move only while they are on the screen: off it they are paused, to spare the phone.
 const sight = 'IntersectionObserver' in window ? new IntersectionObserver((list) => { for (const e of list) e.target.classList.toggle('paused', !e.isIntersecting); }) : null;
 function watchMotion() {
@@ -928,6 +946,7 @@ function draw() {
   paintSky(o); rain(o); drawWhen(o); drawGlance(o); drawBoats(o); drawRowability(o); drawChart(o, st); drawHourly(o); drawPanels(o, st);
   setTimeout(applyGlass, 0);
   watchMotion();
+  barEdge();
 }
 
 $('app').innerHTML = `

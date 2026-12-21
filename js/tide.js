@@ -10,9 +10,9 @@
 // 4. The realistic curve is stretched between the turning points to give a continuous level.
 // 5. Optionally a live correction from the Sheerness gauge shifts the curve to match what
 //    the water is actually doing today.
-import { makePredictor, astro } from './tide-engine.js?v=20261221133616';
-import { MODEL } from './tide-model.js?v=20261221133616';
-import { HOUR, MIN } from './time.js?v=20261221133616';
+import { makePredictor, astro } from './tide-engine.js?v=20261221133916';
+import { MODEL } from './tide-model.js?v=20261221133916';
+import { HOUR, MIN } from './time.js?v=20261221133916';
 
 const D2R = Math.PI / 180;
 const base = makePredictor(MODEL.base);

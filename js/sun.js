@@ -1,6 +1,6 @@
 // Sun and moon positions from standard low-precision astronomical formulas
 // (accurate to about a minute for rise/set times, which is plenty here).
-import { DAY, MIN, parts } from './time.js?v=20261221133616';
+import { DAY, MIN, parts } from './time.js?v=20261221133916';
 
 const RAD = Math.PI / 180;
 const OBLIQ = RAD * 23.4397;

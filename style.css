@@ -836,11 +836,16 @@ html.ready #skel { opacity: 0; }
   #app .pick { padding-top: 6px; padding-bottom: 6px; }
   #app .pick-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; align-items: center; }
   #app .pick-in > .rowwrap:nth-child(1) { grid-column: 1; grid-row: 1; }
-  #app .pick-in > .note { grid-column: 1; grid-row: 2; }
+  #app .pick-in > .note { display: none; }   /* the day's note (a holiday, the solstice) is left out on its side, to save height */
   #app .pick-in > .sep { display: none; }
-  #app .pick-in > .rowwrap:nth-child(4) { grid-column: 2; grid-row: 1 / span 2; }
+  #app .pick-in > .rowwrap:nth-child(4) { grid-column: 2; grid-row: 1; align-self: start; margin-top: 22px; }
+  /* the day numbers sit 42 px down the day row: the hour row and all four arrows (40 px tall) are set so their middles meet them */
+  #app .pick-in > .rowwrap:nth-child(1) > .nav { align-self: flex-start; margin-top: 22px; }
+  /* a thin line between the two rows */
+  #app .pick-in { position: relative; }
+  #app .pick-in::after { content: ""; position: absolute; left: 50%; top: 8px; bottom: 8px; width: 1px; background: var(--hair); }
   #app .reset { left: calc(16px + (100% - 32px) * .75 + 4px); }   /* under the middle of the hour row: the picker's side padding, then three quarters of the rest, and half the gap */
-  #skel .pick-in { height: 84px; }
+  #skel .pick-in { height: 64px; }
   #skel .sk-hours { display: none; }
 }
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 720px) { #app .reset { left: calc(24px + (100% - 48px) * .75 + 4px); } }

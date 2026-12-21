@@ -1,6 +1,7 @@
 // Glass for the panels, as close to Apple's Liquid Glass as a web page can get.
 // Apple's material is native (SwiftUI / UIKit); there is no web component for it. This does three things:
-//  1. continuous corners: the CSS `corner-shape: squircle` where the browser has it, else a clip path;
+//  1. continuous corners: the CSS `corner-shape: squircle` where the browser has it (in the stylesheet). Elsewhere the
+//     panels keep their plain rounded corners: cutting them to a second outline here left the shadow showing between the two;
 //  2. a specular rim (in the stylesheet);
 //  3. refraction at the edges: the backdrop is bent through a lens-shaped displacement map.
 //     Only Chromium browsers can bend a backdrop this way; Safari and Firefox get the blur and the rim.
@@ -9,22 +10,8 @@ const chromium = !!navigator.userAgentData?.brands?.some((b) => /Chromium/i.test
 // Bending the backdrop is heavy work on every scrolled frame, so it is kept to desktop-class devices (a mouse or trackpad).
 // Phones and tablets get the corners and the rim, and filter nothing behind the panels.
 const desktop = matchMedia('(hover: hover) and (pointer: fine)').matches;
-const squircleCss = CSS.supports('corner-shape', 'squircle');
 const filters = new Map();
 let defs = null;
-
-// A superellipse corner, close to Apple's continuous curve.
-function squircle(w, h, r) {
-  const R = Math.min(r * 1.28, w / 2, h / 2), n = 5, pts = [];
-  const corner = (cx, cy, sx, sy, from) => {
-    for (let i = 0; i <= 12; i++) {
-      const t = ((from ? i : 12 - i) / 12) * (Math.PI / 2);
-      pts.push(`${(cx + sx * R * Math.cos(t) ** (2 / n)).toFixed(2)} ${(cy + sy * R * Math.sin(t) ** (2 / n)).toFixed(2)}`);
-    }
-  };
-  corner(w - R, R, 1, -1, false); corner(w - R, h - R, 1, 1, true); corner(R, h - R, -1, 1, false); corner(R, R, -1, -1, true);
-  return `M${pts.join('L')}Z`;
-}
 
 // A displacement map for a w × h panel: neutral in the middle, bending inwards across a bezel at the edge.
 function lens(w, h, r) {
@@ -68,7 +55,6 @@ export function applyGlass(root = document) {
     if (el.hidden) continue;
     const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
     if (!w || !h) continue;
-    if (!squircleCss) el.style.clipPath = `path('${squircle(w, h, 26)}')`;
     if (chromium && desktop) el.style.backdropFilter = `url(#${lens(w, h, 30)})`;   // no saturation here: the sky behind already carries it
   }
 }

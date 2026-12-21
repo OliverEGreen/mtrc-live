@@ -57,6 +57,7 @@ export const CONFIG = {
     light: 0.5,
     moderate: 2,
     heavy: 4,
+    torrential: 10,       // a cloudburst: red at a glance
   },
 
   // Which boats can go out. PLACEHOLDER limits: the club must set its own.

@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221114056';
-import { CONFIG } from './js/config.js?v=20261221114056';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221114056';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221114056';
-import { RIVER_LINE } from './js/river.js?v=20261221114056';
-import { airBetween } from './js/data.js?v=20261221114056';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221114056';
-import { W, m1, when, distance } from './ui/words.js?v=20261221114056';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221114056';
-import { applyGlass } from './glass.js?v=20261221114056';
+import * as store from './js/store.js?v=20261221114334';
+import { CONFIG } from './js/config.js?v=20261221114334';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221114334';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221114334';
+import { RIVER_LINE } from './js/river.js?v=20261221114334';
+import { airBetween } from './js/data.js?v=20261221114334';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221114334';
+import { W, m1, when, distance } from './ui/words.js?v=20261221114334';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221114334';
+import { applyGlass } from './glass.js?v=20261221114334';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -238,7 +238,13 @@ function drawGlance(o) {
   if (o.tide.low) add(o.tide.low === 'veryLow' ? 'Extremely low tide.' : 'Low tide.', `${m1(o.tide.lowest.h)} m`, o.tide.low === 'veryLow' ? 'red' : 'amber');
   if (o.tide.atWoodOnReturn) add('The wood', 'At the wood on return', 'amber');
   if (o.wind?.whiteHorses) add('White horses', 'Likely', 'amber');
-  if (o.sky?.rain === 'heavy') add(hourPassed(o) ? 'There was heavy rain.' : 'Heavy rain is expected.', `${o.sky.rainMm.toFixed(1)} mm`, 'amber');   // the Met Office's heavy: 4 mm an hour or more
+  // rain, in a word for how hard it falls: drizzle, showers or steady rain, heavy, torrential; wind-driven when it comes with a fresh wind
+  if (o.sky?.rain) {
+    const k = o.sky.rain, torrential = o.sky.rainPeak >= CONFIG.rain.torrential, windy = o.wind && (o.wind.sustainedMax >= CONFIG.wind.fresh || o.wind.gust >= CONFIG.wind.gustFresh);
+    const kind = torrential ? 'torrential rain' : k === 'heavy' ? 'heavy rain' : k === 'drizzle' ? 'drizzle' : o.sky.rainShowery ? 'showers' : 'steady rain';
+    const words = `${windy ? 'wind-driven ' : ''}${kind}`, plural = kind === 'showers';
+    add(hourPassed(o) ? `There ${plural ? 'were' : 'was'} ${words}.` : `${cap(words)} ${plural ? 'are' : 'is'} expected.`, `${o.sky.rainMm < 0.05 ? '<0.1' : o.sky.rainMm.toFixed(1)} mm`, torrential ? 'red' : 'amber');
+  }
   if (o.wind && o.wind.gust >= CONFIG.wind.gustFresh && o.wind.gust < CONFIG.wind.gustSevere) add(hourPassed(o) ? 'There were strong gusts.' : 'Strong gusts are expected.', `${Math.round(o.wind.gust)} mph`, o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : 'amber');
   if (o.tide.belowWood) { const c = o.tide.woodCross[0]; add('Water is below the wood.', c ? `${c.dir === 'falling' ? 'From' : 'Until'} ${hhmm(c.t)}` : ''); }
   if (o.light.lightsNeeded) add('Lights are needed for night rowing.', '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));

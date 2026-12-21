@@ -1,9 +1,9 @@
 // Turns tide, weather and light into the facts a rower needs for one outing.
 // No wording or presentation lives here: assess() returns numbers, times and plain codes.
-import { CONFIG } from './config.js?v=20261221114056';
-import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261221114056';
-import { weatherAt, airBetween } from './data.js?v=20261221114056';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261221114056';
+import { CONFIG } from './config.js?v=20261221114334';
+import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261221114334';
+import { weatherAt, airBetween } from './data.js?v=20261221114334';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261221114334';
 
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 export const compass = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
@@ -186,6 +186,7 @@ export function assess(start, ctx) {
     const V = CONFIG.visibility;
     sky = {
       rainMm: mm, rainPeak: peak, rainChance: Math.max(...w.map((x) => x.pop ?? 0)),
+      rainShowery: rates.some((r) => r < R.drizzle) || w.some((x) => x.code >= 80 && x.code <= 82),   // dry spells within the hour, or the forecast calls it showers
       rain: peak < R.drizzle ? null : peak < R.light ? 'drizzle' : peak < R.moderate ? 'light' : peak < R.heavy ? 'moderate' : 'heavy',
       visibility: visMin, fog: visMin < V.dense ? 'dense' : visMin < V.fog ? 'fog' : visMin < V.mist ? 'mist' : null,
       temp: w[0].temp, feels: coldest.feels, feelsTemp: coldest.temp, cloud: w.reduce((s, x) => s + x.cloud, 0) / w.length,

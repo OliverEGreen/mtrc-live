@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221130502';
-import { CONFIG } from './js/config.js?v=20261221130502';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221130502';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221130502';
-import { RIVER_LINE } from './js/river.js?v=20261221130502';
-import { airBetween } from './js/data.js?v=20261221130502';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221130502';
-import { W, m1, when, distance } from './ui/words.js?v=20261221130502';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221130502';
-import { applyGlass } from './glass.js?v=20261221130502';
+import * as store from './js/store.js?v=20261221131406';
+import { CONFIG } from './js/config.js?v=20261221131406';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221131406';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221131406';
+import { RIVER_LINE } from './js/river.js?v=20261221131406';
+import { airBetween } from './js/data.js?v=20261221131406';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221131406';
+import { W, m1, when, distance } from './ui/words.js?v=20261221131406';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221131406';
+import { applyGlass } from './glass.js?v=20261221131406';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -387,15 +387,16 @@ function rose(o) {
   }
   const ticks = `<path d="${fine}" opacity=".3"/><path d="${strong}" opacity=".7"/>`;
   const letters = [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([t, a]) => { const [x, y] = pol(c, R - 2.8, a); return `<text x="${x.toFixed(1)}" y="${(y + 4.2).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="var(--ink)" opacity=".92">${t}</text>`; }).join('');
-  if (!o.wind) return `<svg class="rose" viewBox="0 0 ${S} ${S}" role="img" aria-label="${W.wind}"><g stroke="var(--ink)" stroke-width=".9" fill="none">${ticks}</g>${letters}</svg>`;
-  // both ends sit just inside the letters, whose inner edges come to about 40.7 from the centre: the tail a small round stop
-  // reaching 38.9, the head a solid triangle whose tip (with its outline) reaches about 39.1
+  // The compass is two layers in one box: the face (ring, letters, the speed) and, over it, the needle on its own. In extreme
+  // wind only the needle's layer is turned to and fro, which the compositor does without redrawing it (shaking a group inside
+  // the drawing made Safari redraw the whole compass on every frame, and stutter as the page scrolled).
+  const face = (inner) => `<svg class="rose-face" viewBox="0 0 ${S} ${S}" role="img" aria-label="${W.wind}"><g stroke="var(--ink)" stroke-width=".9" fill="none">${ticks}</g>${letters}${inner}</svg>`;
+  if (!o.wind) return `<div class="rose">${face('')}</div>`;
   const from = o.wind.dir, to = from + 180, [dx, dy] = pol(c, 36, from), [ix, iy] = pol(c, 24.5, from), [ox, oy] = pol(c, 24.5, to), [bx, by] = pol(c, 32, to), [hx, hy] = pol(c, 38.5, to);
-  return `<svg class="rose" viewBox="0 0 ${S} ${S}" role="img" aria-label="${W.wind}"><g stroke="var(--ink)" stroke-width=".9" fill="none">${ticks}</g>${letters}
-    <circle cx="${c}" cy="${c}" r="23.5" fill="var(--pit)"/>
-    <g class="needle${shake(o.wind) ? ' gusty' : ''}" style="--amp:${(3 + 13 * shake(o.wind)).toFixed(1)}deg;--dur:${(1.1 - 0.7 * shake(o.wind)).toFixed(2)}s"><g stroke="var(--ink)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${dx.toFixed(1)} ${dy.toFixed(1)}L${ix.toFixed(1)} ${iy.toFixed(1)}M${ox.toFixed(1)} ${oy.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}"/><path transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${to})" d="M0 0L-4.2 7L4.2 7Z" fill="var(--ink)" stroke-width="1.2"/></g>
-    <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="2.9" fill="var(--ink)"/></g>
-    <text x="${c}" y="${c - 1}" text-anchor="middle" font-size="18.2" font-weight="700" fill="var(--ink)">${Math.round(o.wind.sustained)}</text><text x="${c}" y="${c + 13.5}" text-anchor="middle" font-size="11" fill="var(--ink)">mph</text></svg>`;
+  const sh = shake(o.wind);
+  return `<div class="rose">${face(`<circle cx="${c}" cy="${c}" r="23.5" fill="var(--pit)"/>
+    <text x="${c}" y="${c - 1}" text-anchor="middle" font-size="18.2" font-weight="700" fill="var(--ink)">${Math.round(o.wind.sustained)}</text><text x="${c}" y="${c + 13.5}" text-anchor="middle" font-size="11" fill="var(--ink)">mph</text>`)}
+    <svg class="rose-needle${sh ? ' gusty' : ''}" viewBox="0 0 ${S} ${S}" aria-hidden="true" style="--amp:${(3 + 13 * sh).toFixed(1)}deg;--dur:${(1.1 - 0.7 * sh).toFixed(2)}s"><g stroke="var(--ink)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${dx.toFixed(1)} ${dy.toFixed(1)}L${ix.toFixed(1)} ${iy.toFixed(1)}M${ox.toFixed(1)} ${oy.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}"/><path transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${to})" d="M0 0L-4.2 7L4.2 7Z" fill="var(--ink)" stroke-width="1.2"/></g><circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="2.9" fill="var(--ink)"/></svg></div>`;
 }
 function sunArc(o) {
   const VW = 170, VH = 58, mid = 30, A = 17, t0 = dayStart(o.start), t1 = addDays(t0, 1), noon = (o.light.sunrise + o.light.sunset) / 2;

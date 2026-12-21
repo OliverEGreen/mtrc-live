@@ -780,15 +780,17 @@ html.ready #skel { opacity: 0; }
 .sk-moon { grid-column: auto; }
 .rowhead .rate { font-weight: 600; color: var(--ink); }
 /* the compass needle shakes in extreme wind (from 20 mph sustained or 35 mph gusts), harder and faster the stronger it gets */
-.rose .needle { transform-box: view-box; transform-origin: 60px 60px; }
-.rose .needle.gusty { animation: gust var(--dur, 1s) ease-in-out infinite; }
+.rose { position: relative; }
+.rose > svg { display: block; width: 100%; height: 100%; }
+.rose .rose-needle { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.rose .rose-needle.gusty { will-change: transform; animation: gust var(--dur, 1s) ease-in-out infinite; }
 @keyframes gust { 0%, 100% { transform: rotate(0); } 12% { transform: rotate(var(--amp)); } 27% { transform: rotate(calc(var(--amp) * -.6)); } 41% { transform: rotate(calc(var(--amp) * .35)); } 58% { transform: rotate(calc(var(--amp) * -1)); } 74% { transform: rotate(calc(var(--amp) * .7)); } 88% { transform: rotate(calc(var(--amp) * -.25)); } }
 /* the wave line rolls along by one wavelength at a time, faster on choppier water */
 .seabox { overflow: hidden; }
 .seabox .roll { height: 100%; will-change: transform; animation: roll var(--dur, 4s) linear infinite; }
 .seabox .roll svg { display: block; width: 100%; height: 100%; }
 @keyframes roll { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(var(--shift), 0, 0); } }
-@media (prefers-reduced-motion: reduce) { .rose .needle.gusty, .seabox .roll { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .rose .rose-needle.gusty, .seabox .roll { animation: none; } }
 /* on a wide screen the day and hour rows run the full width, showing more of each; days keep a fixed spacing, so more fit. */
 @media (min-width: 720px) {
   #app .pick-in { max-width: none; }

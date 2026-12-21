@@ -1,6 +1,6 @@
 // Live data feeds. Everything here is free, needs no key, and can be read straight from a browser.
-import { CONFIG } from './config.js?v=20261221103339';
-import { HOUR, MIN } from './time.js?v=20261221103339';
+import { CONFIG } from './config.js?v=20261221104438';
+import { HOUR, MIN } from './time.js?v=20261221104438';
 
 const getJSON = async (url) => {
   const res = await fetch(url, { cache: 'no-store' });
@@ -126,7 +126,7 @@ function locate(lat, lon) {
 }
 
 // Sewage spills near the river that are running or ended recently, one entry per outfall:
-// [{ outfall, id (the place), place, along (km from the club, negative = upriver), active, start, end (null with no end reported) }]
+// [{ outfall, lat, lon, id (the place), place, along (km from the club, negative = upriver), active, start, end (null with no end reported) }]
 // sorted running first, then nearest the club.
 export async function fetchOverflows() {
   const [w, s, e, n] = CONFIG.sewage.bbox;
@@ -139,7 +139,7 @@ export async function fetchOverflows() {
   const outfalls = (d.features || [])
     .map((f) => f.attributes)
     .filter((a) => /MEDWAY/i.test(a.ReceivingWaterCourse || ''))
-    .map((a) => ({ outfall: a.Id, active: a.Status === 1, start: a.LatestEventStart, end: a.Status === 1 ? null : a.LatestEventEnd, ...locate(a.Latitude, a.Longitude) }))
+    .map((a) => ({ outfall: a.Id, lat: a.Latitude, lon: a.Longitude, active: a.Status === 1, start: a.LatestEventStart, end: a.Status === 1 ? null : a.LatestEventEnd, ...locate(a.Latitude, a.Longitude) }))
     .filter((o) => o.offRiver < 2.5 && o.along <= CONFIG.sewage.maxDownriverKm && o.along >= -CONFIG.sewage.maxUpriverKm && o.start && (o.active || (o.end && o.end > cutoff)));
   // One entry per outfall. They are not merged here: two outfalls at one place have their own starts and ends,
   // and joining them (earliest start, latest end) invented spills that never ran. The page groups by place per hour.

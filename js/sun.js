@@ -1,6 +1,6 @@
 // Sun and moon positions from standard low-precision astronomical formulas
 // (accurate to about a minute for rise/set times, which is plenty here).
-import { DAY, MIN, parts } from './time.js?v=20261221103339';
+import { DAY, MIN, parts } from './time.js?v=20261221104438';
 
 const RAD = Math.PI / 180;
 const OBLIQ = RAD * 23.4397;
@@ -12,6 +12,11 @@ function sunCoords(d) {
   const L = M + C + RAD * 102.9372 + Math.PI;
   return { L, dec: Math.asin(Math.sin(OBLIQ) * Math.sin(L)), ra: Math.atan2(Math.sin(L) * Math.cos(OBLIQ), Math.cos(L)) };
 }
+
+// The sun's longitude measured from the equinox of the day itself. sunCoords measures from the equinox of 2000, which
+// suits the hour angles above (its star-time constants are tuned to match) but drifts 1.72° a century from the seasons:
+// by 2026 it puts the solstices, and the moon's phases, about an hour to eleven hours out.
+const sunLonOfDate = (d) => sunCoords(d).L + RAD * 0.0000470935 * d;
 
 // Sun altitude in degrees above the horizon.
 export function sunAltitude(ms, lat, lon) {
@@ -40,6 +45,15 @@ function crossing(fromMs, toMs, lat, lon, alt, rising) {
   return null;
 }
 
+// The length of daylight (sunrise to sunset) on the day whose local noon is given, in seconds, from the sun's
+// declination at that noon. It runs smoothly from one day to the next, so two days can be compared to the second
+// (the rise and set times below are each found only to about 20 seconds).
+export function dayLength(noonMs, lat) {
+  const dec = Math.asin(Math.sin(OBLIQ) * Math.sin(sunLonOfDate(toDays(noonMs)))), phi = RAD * lat;
+  const c = (Math.sin(RAD * -0.833) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec));
+  return c <= -1 ? 86400 : c >= 1 ? 0 : (Math.acos(c) / Math.PI) * 86400;
+}
+
 // Sun events for the London day starting at dayStartMs.
 export function sunTimes(dayStartMs, lat, lon) {
   const end = dayStartMs + DAY + 2 * 3600000;
@@ -54,7 +68,7 @@ export function sunTimes(dayStartMs, lat, lon) {
 // Moon phase: 0 = new, 0.25 = first quarter, 0.5 = full, 0.75 = last quarter.
 export function moonPhase(ms) {
   const d = toDays(ms);
-  const sunLon = sunCoords(d).L;
+  const sunLon = sunLonOfDate(d);
   const L = RAD * (218.316 + 13.176396 * d);
   const M = RAD * (134.963 + 13.064993 * d);
   const Ms = RAD * (357.5291 + 0.98560028 * d);

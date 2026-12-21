@@ -490,12 +490,24 @@ body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
 .cyc-word { position: relative; font-size: 11px; line-height: 13px; color: var(--ink-2); white-space: nowrap; cursor: pointer; transition: color .2s ease; }
 .cyc-word::after { content: ""; position: absolute; inset: -14px -12px; }
 @media (hover: hover) { .cyc-word:hover { color: var(--ink); } }
-/* a boat's verdict that can be pressed for its reasons */
-button.pill { position: relative; cursor: pointer; transition: background-color .2s ease; }
-button.pill::after { content: ""; position: absolute; inset: -11px -8px; }
-@media (hover: hover) { button.pill:hover { background: rgba(255, 255, 255, .22); } :root[data-ink="dark"] button.pill:hover { background: rgba(13, 27, 46, .15); } }
-button.pill:active { background: rgba(255, 255, 255, .22); }
-:root[data-ink="dark"] button.pill:active { background: rgba(13, 27, 46, .15); }
+/* a boat's row, and the sewage tile when it has a spill: pressable, with the chevron on the right, opening a window */
+button.boat { position: relative; width: 100%; padding-right: 40px; transition: background-color .2s ease; }
+button.boat .more, .tile.opens .more { position: absolute; right: 17px; top: 50%; margin: -4px 0 0; }
+@media (hover: hover) { button.boat:hover, .tile.opens:hover { background-color: var(--hover); } }
+button.boat:active, .tile.opens:active { background-color: var(--press); }
+.tile.opens { cursor: pointer; }
+.tile.opens .say, .tile.opens .big, .tile.opens .word { padding-right: 34px; }
+/* the map in a spill's window */
+.spillmap { display: block; width: 100%; height: 240px; margin: 0 0 10px; }
+.spillmap .river { fill: none; stroke: #8fd0ff; stroke-linecap: round; stroke-linejoin: round; }
+.spillmap .flow { fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; }
+.spillmap text { font-family: inherit; fill: #fff; }
+.spillmap .ref { fill: rgba(255, 255, 255, .6); }
+.spillmap .refdot { fill: rgba(255, 255, 255, .6); }
+.spillmap .clubname, .spillmap .spillname { font-weight: 600; }
+.spillmap .clubdot { fill: #fff; stroke: #101c33; }
+.spillmap .spilldot { fill: #ffb02e; }
+.spillmap .spillhalo { fill: rgba(255, 176, 46, .28); }
 /* the tooltip's arrow, and the wider form that holds a sentence or two */
 .tip::after { content: ""; position: absolute; left: var(--arrow, 50%); top: -4px; width: 8px; height: 8px; margin-left: -4px; background: inherit; transform: rotate(45deg); }
 .tip.up::after { top: auto; bottom: -4px; }

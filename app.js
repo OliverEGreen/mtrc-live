@@ -1,13 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221103339';
-import { CONFIG } from './js/config.js?v=20261221103339';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221103339';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName } from './js/sun.js?v=20261221103339';
-import { airBetween } from './js/data.js?v=20261221103339';
-import { phasesBetween, lowLevel } from './js/rules.js?v=20261221103339';
-import { W, m1, when, distance } from './ui/words.js?v=20261221103339';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221103339';
-import { applyGlass } from './glass.js?v=20261221103339';
+import * as store from './js/store.js?v=20261221104438';
+import { CONFIG } from './js/config.js?v=20261221104438';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221104438';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221104438';
+import { RIVER_LINE } from './js/river.js?v=20261221104438';
+import { airBetween } from './js/data.js?v=20261221104438';
+import { phasesBetween, lowLevel } from './js/rules.js?v=20261221104438';
+import { W, m1, when, distance } from './ui/words.js?v=20261221104438';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221104438';
+import { applyGlass } from './glass.js?v=20261221104438';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -226,7 +227,7 @@ function drawGlance(o) {
   if (o.light.lightsNeeded) add('Lights are needed for night rowing.', '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));
   if (o.sky?.fog) add('Visibility', `Reduced · ${visText(o.sky.visibility)}`, 'amber');
   for (const e of o.events) add(e.title, evTime(e), '', e.detail ? act(() => openWindow({ title: e.title, body: para(e.detail) })) : -1);
-  for (const p of spillPlaces(o.spills, o)) add(`Sewage spill · ${cap(p.place.replace(/^the /, ''))}`, p.word, p.flag ? 'amber' : '');
+  for (const p of spillPlaces(o.spills, o)) add(`Sewage spill · ${cap(p.place.replace(/^the /, ''))}`, p.word, p.flag ? 'amber' : '', act(() => spillWindow(o.spills.filter((x) => x.place === p.place), o)));
   if (o.uv) add('UV', { high: 'High', veryHigh: 'Very high', extreme: 'Extreme' }[o.uv.level], 'amber');
   if (o.pollen) add('Pollen', o.pollen.level === 'veryHigh' ? 'Very high' : 'High', 'amber');
   if (o.ideal) add('Conditions', 'Ideal', 'ok');
@@ -435,15 +436,101 @@ function drawBoats(o) {
   const b = $('boats');
   b.hidden = !o.boats;
   if (!o.boats) return;
-  // A boat at Caution or Not recommended can be pressed for why: the reasons the rule itself gave, in the figures it used.
+  // Each boat's row opens a window that says why, in the figures the rule itself used.
+  b.innerHTML = `<h2 class="t">Boats</h2><div class="boatrow">` + Object.entries(o.boats).map(([cls, state]) => `<button class="boat" type="button" data-open="${act(() => boatWindow(o, cls, state))}">${boatIcon(cls)}<b>${cap(cls)}</b>${pill(STATE[state][1], STATE[state][0])}<i class="more"></i></button>`).join('') + `</div>`;
+}
+// The reasons a boat is at Caution or Not recommended, as one sentence: they come from the very tests that set the verdict.
+function boatWhy(o, cls) {
   const say = {
     wind: `wind up to ${Math.round(o.wind.sustainedMax)} mph`, gust: `gusts of ${Math.round(o.wind.gust)} mph`, waves: `waves of about ${Math.round(o.wind.waves.height * 100)} cm`,
     againstTide: 'wind against the tide', whiteHorses: 'white horses likely', fog: `fog (visibility ${visText(o.sky.visibility)})`, denseFog: `dense fog (visibility ${visText(o.sky.visibility)})`, thunder: 'thunder',
     low: `low tide (${m1(o.tide.lowest.h)} m)`, veryLow: `extremely low tide (${m1(o.tide.lowest.h)} m)`,
   };
-  const why = (cls) => { const l = o.boatsWhy[cls].map((k) => say[k]); return l.length ? `${cap(l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0])}.` : ''; };
-  const verdict = (cls, state) => { const w = why(cls); return w ? `<button class="pill ${STATE[state][0]}" type="button" data-explain="${esc(w)}" aria-label="${STATE[state][1]}. ${esc(w)}">${STATE[state][1]}</button>` : pill(STATE[state][1], STATE[state][0]); };
-  b.innerHTML = `<h2 class="t">Boats</h2><div class="boatrow">` + Object.entries(o.boats).map(([cls, state]) => `<div class="boat">${boatIcon(cls)}<b>${cap(cls)}</b>${verdict(cls, state)}</div>`).join('') + `</div>`;
+  const l = o.boatsWhy[cls].map((k) => say[k]);
+  return l.length ? `${cap(l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0])}.` : '';
+}
+function boatWindow(o, cls, state) {
+  const lim = CONFIG.boats[cls], d = document.createElement('div');
+  d.className = 'sources';
+  d.innerHTML = `<p>${esc(state === 'go' ? `Nothing ${hourPassed(o) ? 'was' : 'is'} over the limits for a ${cls} in this hour.` : boatWhy(o, cls))}</p>
+    <p><b>This hour</b> Wind up to ${Math.round(o.wind.sustainedMax)} mph, gusts of ${Math.round(o.wind.gust)} mph and waves of about ${Math.round(o.wind.waves.height * 100)} cm.</p>
+    <p><b>Caution</b> From ${lim.caution.wind} mph of wind, ${lim.caution.gust} mph gusts or ${lim.caution.waves} cm waves. Also when a wind of ${CONFIG.wind.againstTide} mph or more is against the tide, in fog, or at a low tide (below 0.5 m).</p>
+    <p><b>Not recommended</b> From ${lim.warning.wind} mph of wind, ${lim.warning.gust} mph gusts or ${lim.warning.waves} cm waves. Also ${cls === 'quad' ? '' : 'with white horses, '}in dense fog, in thunder, or at an extremely low tide (below 0.3 m).</p>`;
+  openWindow({ title: `${cap(cls)}: ${STATE[state][1]}`, body: d });
+}
+
+// ---------- a sewage spill, in its window: where it is on the river, and which way the tide carries it
+const KX = 69.4, KY = 111.2;                                      // kilometres to a degree of longitude, and of latitude, here
+const mapXY = (la, lo) => [(lo - lon) * KX, (lat - la) * KY];     // kilometres east and south of the club
+const LINE_XY = RIVER_LINE.map(([la, lo]) => mapXY(la, lo));
+const LINE_KM = LINE_XY.reduce((acc, p, i) => { acc.push(i ? acc[i - 1] + Math.hypot(p[0] - LINE_XY[i - 1][0], p[1] - LINE_XY[i - 1][1]) : 0); return acc; }, []);
+function onRiver(x, y) {                                          // the nearest point of the river's centre line, and how far along the line it is
+  let best = { off: Infinity };
+  for (let i = 1; i < LINE_XY.length; i++) {
+    const [ax, ay] = LINE_XY[i - 1], [bx, by] = LINE_XY[i], vx = bx - ax, vy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy))), px = ax + t * vx, py = ay + t * vy, off = Math.hypot(x - px, y - py);
+    if (off < best.off) best = { off, x: px, y: py, km: LINE_KM[i - 1] + t * (LINE_KM[i] - LINE_KM[i - 1]), turn: Math.atan2(vy, vx) * 180 / Math.PI };
+  }
+  return best;
+}
+const CLUB_AT = onRiver(0, 0);
+const riverKm = (o) => onRiver(...mapXY(o.lat, o.lon)).km - CLUB_AT.km;   // by river from the club: below zero is upriver
+// The way the water moves through the hour: [{ up, from }], one entry unless the tide turns in it.
+function flows(o) {
+  const live = Date.now() < o.end && (follow || o.start <= Date.now());
+  const ph = live ? phasesBetween(store.getState().tide, Math.max(Date.now(), o.start), o.end) : o.tide.phases, out = [];
+  for (const p of ph) { const up = p.pattern === 'in'; if (!out.length || out[out.length - 1].up !== up) out.push({ up, from: p.from }); }
+  return out;
+}
+function spillMap(items, up) {
+  const xs = LINE_XY.map((p) => p[0]), ys = LINE_XY.map((p) => p[1]);
+  const H = Math.max(...ys) - Math.min(...ys) + 1.4, Wd = H * 1.26, x0 = (Math.min(...xs) + Math.max(...xs)) / 2 - Wd / 2, y0 = Math.min(...ys) - 0.7, u = H / 240;   // u: one pixel, in kilometres
+  const f = (n) => n.toFixed(3);
+  const label = (x, y, text, cls, left) => `<text class="${cls}" x="${f(x + (left ? -9 : 9) * u)}" y="${f(y)}" text-anchor="${left ? 'end' : 'start'}" dominant-baseline="central" font-size="${f((cls === 'ref' ? 11 : 12) * u)}">${esc(text)}</text>`;
+  const marks = items.map((o) => ({ ...o, xy: mapXY(o.lat, o.lon) })), named = new Set();
+  // a few places to read the map by; one that names a spill gives way to the spill's own label
+  const refs = [['Snodland', 51.329, 0.452, false], ['Wouldham', 51.355, 0.455, false], ['Rochester Bridge', 51.3925, 0.4995, true]]
+    .filter(([name]) => !marks.some((m) => cap(m.place.replace(/^the /, '')) === name))
+    .map(([name, la, lo, left]) => { const p = onRiver(...mapXY(la, lo)); return `<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(1.8 * u)}" class="refdot"/>${label(p.x, p.y, name, 'ref', left)}`; }).join('');
+  // arrowheads on the river for the way the water is moving
+  let arrows = '';
+  for (let k = 1.4; k < LINE_KM[LINE_KM.length - 1] - 0.6; k += 2.3) {
+    const i = LINE_KM.findIndex((d) => d >= k), [ax, ay] = LINE_XY[i - 1], [bx, by] = LINE_XY[i], t = (k - LINE_KM[i - 1]) / (LINE_KM[i] - LINE_KM[i - 1]);
+    const x = ax + t * (bx - ax), y = ay + t * (by - ay), turn = Math.atan2(by - ay, bx - ax) * 180 / Math.PI + (up ? 180 : 0);
+    if (marks.some((m) => Math.hypot(m.xy[0] - x, m.xy[1] - y) < 0.5) || Math.hypot(x, y) < 0.5) continue;
+    arrows += `<path class="flow" d="M${f(-3.2 * u)} ${f(-3.8 * u)}L${f(2.2 * u)} 0L${f(-3.2 * u)} ${f(3.8 * u)}" transform="translate(${f(x)} ${f(y)}) rotate(${turn.toFixed(1)})" stroke-width="${f(1.6 * u)}"/>`;
+  }
+  const spills = marks.map((m) => {
+    const key = m.place, first = !named.has(key); named.add(key);
+    const nearClub = Math.hypot(m.xy[0], m.xy[1]) < 1.2, left = nearClub || m.xy[0] > 1.5;
+    return `<circle cx="${f(m.xy[0])}" cy="${f(m.xy[1])}" r="${f(9 * u)}" class="spillhalo"/><circle cx="${f(m.xy[0])}" cy="${f(m.xy[1])}" r="${f(4.5 * u)}" class="spilldot"/>${first ? label(m.xy[0], m.xy[1], cap(m.place.replace(/^the /, '')), 'spillname', left) : ''}`;
+  }).join('');
+  return `<svg class="spillmap" viewBox="${f(x0)} ${f(y0)} ${f(Wd)} ${f(H)}" role="img" aria-label="The river from Snodland to Rochester Bridge, with the club and the spill marked">
+    <path class="river" d="M${LINE_XY.map((p) => `${f(p[0])} ${f(p[1])}`).join('L')}" stroke-width="${f(3.4 * u)}"/>${arrows}${refs}
+    <circle cx="${f(CLUB_AT.x)}" cy="${f(CLUB_AT.y)}" r="${f(4.5 * u)}" class="clubdot" stroke-width="${f(2 * u)}"/>${label(CLUB_AT.x, CLUB_AT.y, 'Club', 'clubname', false)}${spills}</svg>`;
+}
+function spillWindow(items, o) {
+  const fl = flows(o), when = hourPassed(o) ? 'past' : o.start > Date.now() ? 'ahead' : 'now';
+  const is = { past: 'was', now: 'is', ahead: 'will be' }[when], dir = (f) => (f.up ? 'coming in' : 'going out');
+  const then = (f) => ({ past: f.up ? 'It then came in' : 'It then went out', now: f.up ? 'It then comes in' : 'It then goes out', ahead: f.up ? 'It will then come in' : 'It will then go out' }[when]);
+  const carried = (up, km) => (km < -0.3 ? (up ? 'away from the club' : 'towards the club') : km > 0.3 ? (up ? 'towards the club' : 'away from the club') : up ? 'upriver, along the stretch rowed' : 'downriver, away from the stretch rowed');
+  const count = (n) => ['', '', 'Two', 'Three', 'Four'][n] || String(n);
+  const places = new Map();
+  for (const x of items) { if (!places.has(x.place)) places.set(x.place, []); places.get(x.place).push(x); }
+  const text = [...places].map(([place, list]) => {
+    const km = riverKm(list[0]), met = list.some((x) => o.spills.includes(x));
+    const where = Math.abs(km) < 0.3 ? 'At the club.' : `About ${Math.abs(km) < 10 ? Math.abs(km).toFixed(1) : Math.round(Math.abs(km))} km ${km < 0 ? 'upriver' : 'downriver'} of the club.`;
+    const times = list.map((x) => (x.active ? `Started ${stamp(x.start, o)}; no end reported.` : `Ran from ${stamp(x.start, o)} to ${stamp(x.end, o)}.`)).join(' ');
+    const tide = fl[1] ? `The tide ${is} ${dir(fl[0])} until ${hhmm(fl[1].from)}, carrying it ${carried(fl[0].up, km)}. ${then(fl[1])}, carrying it ${carried(fl[1].up, km)}.` : `The tide ${is} ${dir(fl[0])}, carrying it ${carried(fl[0].up, km)}.`;
+    const reach = met ? `${when === 'past' ? 'Was likely' : 'Likely'} to be met on this row.` : `${when === 'past' ? 'Was not' : 'Not'} expected to reach this row.`;
+    const lead = places.size > 1 ? `<b>${esc(cap(place.replace(/^the /, '')))}</b> ` : '';
+    return `<p>${lead}${where} ${list.length > 1 ? `${count(list.length)} outfalls. ` : ''}${times}</p><p>${tide}</p><p>${reach}</p>`;
+  }).join('');
+  const d = document.createElement('div');
+  d.className = 'sources spill';
+  d.innerHTML = spillMap(items, fl[0].up) + text;
+  const names = [...places.keys()];
+  openWindow({ title: names.length === 1 ? `Sewage spill · ${cap(names[0].replace(/^the /, ''))}` : 'Sewage spills', body: d });
 }
 function seaLine(cm) {
   const VW = 170, VH = 36, mid = 18, A = Math.min(13, 1 + cm * 0.95), waves = cm < 3 ? 2 : cm < 10 ? 3.5 : 5.5, k = cm < 10 ? 0.12 : 0.3;
@@ -486,6 +573,12 @@ function drawPanels(o, st) {
   const todays = st.events.filter((e) => e.date === dayIso), nextEv = st.events.filter((e) => e.date > dayIso).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
   const evDate = (e) => { const s = shortDay(Date.parse(e.date + 'T12:00:00Z')); return `${s.wd} ${s.d} ${s.mon}`; };
   const sunNext = sunTimes(addDays(dayStart(o.start), 1), lat, lon);
+  // how the chosen day's daylight compares with the day before it: to the second under a minute, to the minute above
+  const noon = dayStart(o.start) + 12 * HOUR, gain = Math.round(dayLength(noon, lat) - dayLength(noon - 24 * HOUR, lat));
+  const nth = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+  const than = dayStart(o.start) === dayStart(Date.now()) ? 'yesterday' : `the ${nth(shortDay(noon - 24 * HOUR).d)}`;
+  const span = (n) => (n < 60 ? `${n} s` : `${Math.round(n / 60)} min`);
+  const daySay = gain ? `${span(Math.abs(gain))} ${gain > 0 ? 'more' : 'less'} daylight than ${than}.` : `The same daylight as ${than}.`;
   const sun = o.start < o.light.sunrise ? ['Sunrise', o.light.sunrise, `Sunset: ${hhmm(o.light.sunset)}`] : o.start < o.light.sunset ? ['Sunset', o.light.sunset, `Sunrise: ${hhmm(sunNext.sunrise)}`] : ['Sunrise', sunNext.sunrise, `Sunset: ${hhmm(sunNext.sunset)}`];
   const gustKind = !o.wind ? '' : o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : o.wind.gust >= CONFIG.wind.gustFresh ? 'amber' : '';
   // Oliver's sentence: "Quite windy - sustained 12mph winds with 24mph gusts." Only "Quite windy" is his so far; other strengths open without a word.
@@ -527,10 +620,10 @@ function drawPanels(o, st) {
     tile('Feels like', o.sky ? big(`${Math.round(o.sky.feels)}°`) + feelsBar : '', o.sky ? feelsSay : none) +
     tile('Visibility', vis == null ? '' : big(visText(vis)), vis == null ? none : visSay) +
     tile('UV index', uv == null ? '' : big(`${Math.round(uv)}`) + `<p class="word">${band(uv)}</p>${uvBar}`, uv == null ? none : uvSay) +
-    tile(sun[0], big(hhmm(sun[1])) + sunArc(o), `${sun[2]}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
+    tile(sun[0], big(hhmm(sun[1])) + sunArc(o), `${sun[2]}<br>${daySay}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
     tile('Rain', o.sky ? big(`${o.sky.rainMm < 0.05 ? (o.sky.rain ? '<0.1' : '0') : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
     tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
-    tile('Sewage spills', sewFig, sewSay) +
+    (o.spills.length || o.spillsAway.length ? `<button class="tile card opens" type="button" data-open="${act(() => spillWindow([...o.spills, ...o.spillsAway], o))}"><h2 class="t">Sewage spills</h2>${sewFig}<p class="say">${sewSay}</p><i class="more"></i></button>` : tile('Sewage spills', sewFig, sewSay)) +
     tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : down('events') ? '' : big('None'), todays.length ? todays.map(evTime).join('<br>') : nextEv ? evDate(nextEv) : down('events')) +
     `<section class="tile card wide cycle"><h2 class="t">Moon and tides</h2>${cycle(o, st)}</section>`;
   $('pattern').onclick = () => {
@@ -684,7 +777,7 @@ tooltips();
 $('see-sources').onclick = () => openWindow({ title: 'Data sources', body: sources() });
 $('contact-author').onclick = openContact;
 $('seg').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; draw(); } };
-$('glance').onclick = (e) => { const b = e.target.closest('[data-open]'); if (b) actions[+b.dataset.open](); };
+for (const id of ['glance', 'boats', 'panels']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) actions[+b.dataset.open]?.(); });
 function mouseScroll(el, wheel) {
   let down = null, moved = false, wheeling = 0;
   el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && !e.button) { down = { x: e.clientX, left: el.scrollLeft }; moved = false; } });

@@ -1,6 +1,6 @@
 // Live data feeds. Everything here is free, needs no key, and can be read straight from a browser.
-import { CONFIG } from './config.js?v=20261221113559';
-import { HOUR, MIN } from './time.js?v=20261221113559';
+import { CONFIG } from './config.js?v=20261221114056';
+import { HOUR, MIN } from './time.js?v=20261221114056';
 
 const getJSON = async (url) => {
   const res = await fetch(url, { cache: 'no-store' });
@@ -112,7 +112,7 @@ const SW = 'https://services-eu1.arcgis.com/6qJmARkS2dt2IjVA/arcgis/rest/service
 const RIVER = [
   ['allington', 'Allington', 51.2952, 0.5072], ['aylesford', 'Aylesford', 51.3035, 0.479], ['new-hythe', 'New Hythe', 51.315, 0.458],
   ['snodland', 'Snodland', 51.329, 0.452], ['halling', 'Halling', 51.35, 0.448], ['wouldham', 'Wouldham', 51.355, 0.455],
-  ['cement-works', 'the cement works', 51.362, 0.45], ['cuxton', 'Cuxton', 51.372, 0.46], ['m2-bridge', 'the M2 bridge', 51.3755, 0.476],
+  ['cement-works', 'the cement works', 51.362, 0.45], ['pylons', 'the pylons', 51.3677, 0.4538], ['cuxton', 'Cuxton', 51.372, 0.46],   // the pylons: the power line crossing about 3 km up (Oliver, 21 Dec 2026), as on the club's circulation sheets ['m2-bridge', 'the M2 bridge', 51.3755, 0.476],
   ['club', 'the club', 51.3796, 0.4904], ['rochester-bridge', 'Rochester Bridge', 51.3925, 0.4995], ['chatham', 'Chatham', 51.39, 0.52],
   ['upnor', 'Upnor', 51.407, 0.527], ['gillingham', 'Gillingham', 51.4, 0.56],
 ];

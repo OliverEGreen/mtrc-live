@@ -1,6 +1,6 @@
 // Every word the screen shows, in one place. Wording comes from Oliver's brief, his sketch or the club's own
 // site; where each came from is noted beside it. Nothing here is decided by the screen code.
-import { hhmm, parts, dayStart, DAY } from '../js/time.js?v=20261221113559';
+import { hhmm, parts, dayStart, DAY } from '../js/time.js?v=20261221114056';
 
 export const W = {
   title: 'MTRC',                                   // brief 1.1 "known as MTRC"

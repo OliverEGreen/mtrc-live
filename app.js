@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221113559';
-import { CONFIG } from './js/config.js?v=20261221113559';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221113559';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221113559';
-import { RIVER_LINE } from './js/river.js?v=20261221113559';
-import { airBetween } from './js/data.js?v=20261221113559';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221113559';
-import { W, m1, when, distance } from './ui/words.js?v=20261221113559';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221113559';
-import { applyGlass } from './glass.js?v=20261221113559';
+import * as store from './js/store.js?v=20261221114056';
+import { CONFIG } from './js/config.js?v=20261221114056';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221114056';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221114056';
+import { RIVER_LINE } from './js/river.js?v=20261221114056';
+import { airBetween } from './js/data.js?v=20261221114056';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221114056';
+import { W, m1, when, distance } from './ui/words.js?v=20261221114056';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221114056';
+import { applyGlass } from './glass.js?v=20261221114056';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -511,7 +511,7 @@ function spillMap(items, up) {
   const label = (x, y, text, cls, left) => `<text class="${cls}" x="${f(x + (left ? -9 : 9) * u)}" y="${f(y)}" text-anchor="${left ? 'end' : 'start'}" dominant-baseline="central" font-size="${f((cls === 'ref' ? 11 : 12) * u)}">${esc(text)}</text>`;
   const marks = items.map((o) => ({ ...o, xy: mapXY(o.lat, o.lon) })), named = new Set();
   // a few places to read the map by; one that names a spill gives way to the spill's own label
-  const refs = [['Snodland', 51.329, 0.452, false], ['Wouldham', 51.355, 0.455, false], ['Rochester Bridge', 51.3925, 0.4995, true]]
+  const refs = [['Snodland', 51.329, 0.452, false], ['Wouldham', 51.355, 0.455, false], ['The pylons', 51.3677, 0.4538, false], ['Rochester Bridge', 51.3925, 0.4995, true]]
     .filter(([name]) => !marks.some((m) => cap(m.place.replace(/^the /, '')) === name))
     .map(([name, la, lo, left]) => { const p = onRiver(...mapXY(la, lo)); return `<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(1.8 * u)}" class="refdot"/>${label(p.x, p.y, name, 'ref', left)}`; }).join('');
   // arrowheads on the river for the way the water is moving

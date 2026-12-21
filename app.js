@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221124313';
-import { CONFIG } from './js/config.js?v=20261221124313';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221124313';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221124313';
-import { RIVER_LINE } from './js/river.js?v=20261221124313';
-import { airBetween } from './js/data.js?v=20261221124313';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221124313';
-import { W, m1, when, distance } from './ui/words.js?v=20261221124313';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221124313';
-import { applyGlass } from './glass.js?v=20261221124313';
+import * as store from './js/store.js?v=20261221124533';
+import { CONFIG } from './js/config.js?v=20261221124533';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221124533';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221124533';
+import { RIVER_LINE } from './js/river.js?v=20261221124533';
+import { airBetween } from './js/data.js?v=20261221124533';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221124533';
+import { W, m1, when, distance } from './ui/words.js?v=20261221124533';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221124533';
+import { applyGlass } from './glass.js?v=20261221124533';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -240,7 +240,7 @@ function drawGlance(o) {
   const live = Date.now() < o.end && (follow || o.start <= Date.now()), from = live ? Math.max(Date.now(), o.start) : o.start;
   const turn = o.tide.turns.find((k) => k.t >= from && k.t < o.end);
   if (turn) add(hourPassed(o) ? 'The tide turned during the row.' : 'The tide turns during the row.', hourPassed(o) ? hhmm(turn.t) : `In ${Math.max(1, Math.floor((turn.t - from) / MIN))} min`, 'amber');
-  if (o.tide.atWoodOnReturn) add(hourPassed(o) ? 'Disembarking may have been awkward.' : 'Disembarking may be awkward on return.', 'At the wood', 'amber');
+  if (o.tide.atWoodOnReturn) add(hourPassed(o) ? 'Disembarking may have been awkward.' : 'Disembarking may be awkward.', 'Water at the wood on return', 'amber');
   if (o.wind?.whiteHorses) add('White horses', 'Likely', 'amber');
   // rain, in a word for how hard it falls: drizzle, showers or steady rain, heavy, torrential; wind-driven when it comes with a fresh wind
   if (o.sky?.rain) {

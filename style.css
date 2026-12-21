@@ -707,7 +707,7 @@ html.ready #skel { opacity: 0; }
 .rb.sel i { opacity: 1; }
 .rb small { margin-top: 5px; font-size: 10px; line-height: 13px; letter-spacing: -.03em; color: var(--ink-3); opacity: .8; white-space: nowrap; }
 .rb.sel small { color: var(--ink); opacity: 1; font-weight: 600; }
-.rb.sel em { color: var(--ink); font-weight: 700; }
+.rb.sel em, .rb em.now { color: var(--ink); font-weight: 700; }
 .rb em { height: 14px; width: 0; display: flex; justify-content: center; white-space: nowrap; font-style: normal; font-size: 11px; line-height: 14px; color: var(--ink-2); }   /* no width of its own: a long label (Now) never pushes its bar aside */
 /* Rain for the chosen hour (app.js sets data-rain, and --tilt from the wind): everything here moves by transform and opacity
    only, which the compositor does without redrawing the page, so scrolling stays smooth. Nothing shows with reduced motion on.

@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221114958';
-import { CONFIG } from './js/config.js?v=20261221114958';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221114958';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221114958';
-import { RIVER_LINE } from './js/river.js?v=20261221114958';
-import { airBetween } from './js/data.js?v=20261221114958';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221114958';
-import { W, m1, when, distance } from './ui/words.js?v=20261221114958';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221114958';
-import { applyGlass } from './glass.js?v=20261221114958';
+import * as store from './js/store.js?v=20261221123157';
+import { CONFIG } from './js/config.js?v=20261221123157';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221123157';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221123157';
+import { RIVER_LINE } from './js/river.js?v=20261221123157';
+import { airBetween } from './js/data.js?v=20261221123157';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221123157';
+import { W, m1, when, distance } from './ui/words.js?v=20261221123157';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221123157';
+import { applyGlass } from './glass.js?v=20261221123157';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -587,23 +587,29 @@ function rowSlots(o, step) {                                      // every slot 
 function drawRowability(o) {
   const el = $('rowability');
   el.hidden = false;
-  const r = rowability(o), step = 10, slots = rowSlots(o, step), h0 = floorTo(o.start, 60), inHour = (t) => t >= h0 && t < h0 + HOUR;   // the clock hour the chosen time falls in, so the picked-out bars line up with the hour groups
+  const r = rowability(o), step = 10, slots = rowSlots(o, step), h0 = floorTo(o.start, 60), inHour = (t) => t >= h0 && t < h0 + HOUR,
+    nowSlot = dayStart(Date.now()) === dayStart(o.start) ? floorTo(Date.now(), 10) : null;   // the clock hour the chosen time falls in, so the picked-out bars line up with the hour groups
   const head = r ? `<button class="rowscore" type="button" data-explain="${esc(rowExplain(r, 'This hour'))}"><span class="big">${r.score}</span><span class="of">/100</span></button>
       <p class="say">${r.storm ? pill(hourPassed(o) ? 'Dangerous. It was not safe to go out.' : 'Dangerous. Do not go out.', 'red') : `<b class="rate">${rating(r)}.</b> ${r.off.length ? `Lowered mostly by ${why(r, 2)}.` : 'Nothing is holding it back.'}`}</p>` : `<p class="say">${noWx(store.getState())}</p>`;
   const cells = slots.map(({ t, r: s }) => {
     const tip = esc(rowExplain(s, hhmm(t))), sel = inHour(t) ? ' sel' : '';
-    // each hour labelled under its first bar; the hour that holds now says Now
-    const hourMark = parts(t).mm === 0 ? `<em>${follow && t === h0 ? W.now : hhmm(t).slice(0, 2)}</em>` : '<em></em>';
+    // each hour labelled under its first bar; Now under the 10 minutes that hold the present, on today's strip. The two fit side by side
+    // (Now spills about 3 px into each neighbour), so an hour label is dropped only where Now sits on that same bar.
+    const hourMark = t === nowSlot ? `<em class="now">${W.now}</em>` : parts(t).mm === 0 ? `<em>${hhmm(t).slice(0, 2)}</em>` : '<em></em>';
     return `<button class="rb${sel}${parts(t).mm === 0 ? ' hr' : ''}" type="button" data-explain="${tip}"><i style="height:${s ? 4 + s.score * 0.6 : 2}px;background:${s ? rowColour(s.score) : 'var(--hover)'}"></i><small>${s ? s.score : '–'}</small>${hourMark}</button>`;
   }).join('');
   $('rowhead').innerHTML = head;
   const strip = $('rowstrip'), left = strip.scrollLeft;
   strip.className = 'hscroll rowstrip bars-row';
   strip.innerHTML = cells;
-  if (rowShown !== o.start) {                                     // centre the chosen hour when it changes; otherwise leave the strip where it was scrolled
-    rowShown = o.start;
-    const sels = strip.querySelectorAll('.sel');
-    if (sels.length) { const a = sels[0].offsetLeft, b = sels[sels.length - 1].offsetLeft + sels[sels.length - 1].offsetWidth; strip.scrollLeft = (a + b) / 2 - strip.clientWidth / 2; }
+  // Centred on Now while following the present (moving along as the minutes pass), otherwise on the chosen hour; between those moments
+  // the strip stays where it was scrolled.
+  const key = follow ? `now ${nowSlot}` : `at ${o.start}`;
+  if (rowShown !== key) {
+    rowShown = key;
+    const now = follow && strip.querySelector('.now')?.parentElement, sels = strip.querySelectorAll('.sel');
+    if (now) strip.scrollLeft = now.offsetLeft + now.offsetWidth / 2 - strip.clientWidth / 2;
+    else if (sels.length) { const a = sels[0].offsetLeft, b = sels[sels.length - 1].offsetLeft + sels[sels.length - 1].offsetWidth; strip.scrollLeft = (a + b) / 2 - strip.clientWidth / 2; }
   } else strip.scrollLeft = left;
 }
 

@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221112039';
-import { CONFIG } from './js/config.js?v=20261221112039';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221112039';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221112039';
-import { RIVER_LINE } from './js/river.js?v=20261221112039';
-import { airBetween } from './js/data.js?v=20261221112039';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221112039';
-import { W, m1, when, distance } from './ui/words.js?v=20261221112039';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221112039';
-import { applyGlass } from './glass.js?v=20261221112039';
+import * as store from './js/store.js?v=20261221112459';
+import { CONFIG } from './js/config.js?v=20261221112459';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221112459';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221112459';
+import { RIVER_LINE } from './js/river.js?v=20261221112459';
+import { airBetween } from './js/data.js?v=20261221112459';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221112459';
+import { W, m1, when, distance } from './ui/words.js?v=20261221112459';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221112459';
+import { applyGlass } from './glass.js?v=20261221112459';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -358,6 +358,9 @@ function drawHourly(o) {
 const TEMP = [[-5, '#6aa8ff'], [4, '#63c6f0'], [10, '#7fd6c0'], [16, '#b4dc6a'], [21, '#f4d548'], [27, '#f5a03c'], [33, '#e9584c']];
 // ---------- panels: one per datapoint
 const pol = (c, r, deg) => [c + r * Math.sin((deg * Math.PI) / 180), c - r * Math.cos((deg * Math.PI) / 180)];
+// How hard the compass needle shakes, 0 to 1: nothing below 20 mph sustained and 35 mph gusts, rising to full at 40 mph sustained
+// or 65 mph gusts. Any wind at or past either starting point shakes it a little.
+const shake = (w) => (w.sustainedMax >= 20 || w.gust >= 35 ? Math.max(0.001, Math.min(1, Math.max((w.sustainedMax - 20) / 20, (w.gust - 35) / 30))) : 0);
 function rose(o) {
   const S = 120, c = 60, R = 51;
   let fine = '', strong = '';
@@ -372,7 +375,7 @@ function rose(o) {
   const from = o.wind.dir, to = from + 180, [dx, dy] = pol(c, 46.5, from), [ix, iy] = pol(c, 28, from), [ox, oy] = pol(c, 27, to), [hx, hy] = pol(c, 48, to);
   return `<svg class="rose" viewBox="0 0 ${S} ${S}" role="img" aria-label="${W.wind}"><g stroke="var(--ink)" stroke-width=".9" fill="none">${ticks}</g>${letters}
     <circle cx="${c}" cy="${c}" r="27" fill="var(--pit)"/>
-    <g class="needle${o.wind.gust >= CONFIG.wind.gustFresh ? ' gusty' : ''}" style="--amp:${Math.min(14, 3 + (o.wind.gust - CONFIG.wind.gustFresh) * 0.5).toFixed(1)}deg;--dur:${Math.max(0.35, 1.2 - (o.wind.gust - CONFIG.wind.gustFresh) * 0.03).toFixed(2)}s"><g stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${dx.toFixed(1)} ${dy.toFixed(1)}L${ix.toFixed(1)} ${iy.toFixed(1)}M${ox.toFixed(1)} ${oy.toFixed(1)}L${hx.toFixed(1)} ${hy.toFixed(1)}"/><path transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${to})" d="M-5 7.2L0 0L5 7.2"/></g>
+    <g class="needle${shake(o.wind) ? ' gusty' : ''}" style="--amp:${(3 + 13 * shake(o.wind)).toFixed(1)}deg;--dur:${(1.1 - 0.7 * shake(o.wind)).toFixed(2)}s"><g stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${dx.toFixed(1)} ${dy.toFixed(1)}L${ix.toFixed(1)} ${iy.toFixed(1)}M${ox.toFixed(1)} ${oy.toFixed(1)}L${hx.toFixed(1)} ${hy.toFixed(1)}"/><path transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${to})" d="M-5 7.2L0 0L5 7.2"/></g>
     <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="4.6" fill="var(--ink)"/></g>
     <text x="${c}" y="${c - 1}" text-anchor="middle" font-size="18.2" font-weight="700" fill="var(--ink)">${Math.round(o.wind.sustained)}</text><text x="${c}" y="${c + 13}" text-anchor="middle" font-size="12.9" fill="var(--ink)">mph</text></svg>`;
 }

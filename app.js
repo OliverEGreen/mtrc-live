@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221112725';
-import { CONFIG } from './js/config.js?v=20261221112725';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221112725';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221112725';
-import { RIVER_LINE } from './js/river.js?v=20261221112725';
-import { airBetween } from './js/data.js?v=20261221112725';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221112725';
-import { W, m1, when, distance } from './ui/words.js?v=20261221112725';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221112725';
-import { applyGlass } from './glass.js?v=20261221112725';
+import * as store from './js/store.js?v=20261221112942';
+import { CONFIG } from './js/config.js?v=20261221112942';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221112942';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221112942';
+import { RIVER_LINE } from './js/river.js?v=20261221112942';
+import { airBetween } from './js/data.js?v=20261221112942';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221112942';
+import { W, m1, when, distance } from './ui/words.js?v=20261221112942';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221112942';
+import { applyGlass } from './glass.js?v=20261221112942';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -373,11 +373,13 @@ function rose(o) {
   const ticks = `<path d="${fine}" opacity=".3"/><path d="${strong}" opacity=".7"/>`;
   const letters = [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([t, a]) => { const [x, y] = pol(c, R - 2.8, a); return `<text x="${x.toFixed(1)}" y="${(y + 4.2).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="var(--ink)" opacity=".92">${t}</text>`; }).join('');
   if (!o.wind) return `<svg class="rose" viewBox="0 0 ${S} ${S}" role="img" aria-label="${W.wind}"><g stroke="var(--ink)" stroke-width=".9" fill="none">${ticks}</g>${letters}</svg>`;
-  const from = o.wind.dir, to = from + 180, [dx, dy] = pol(c, 46.5, from), [ix, iy] = pol(c, 28, from), [ox, oy] = pol(c, 27, to), [hx, hy] = pol(c, 48, to);
+  // both ends sit just inside the letters, whose inner edges come to about 40.7 from the centre: the tail a small round stop
+  // reaching 39.6, the head a solid triangle whose tip (with its outline) reaches about 39.3
+  const from = o.wind.dir, to = from + 180, [dx, dy] = pol(c, 36, from), [ix, iy] = pol(c, 28, from), [ox, oy] = pol(c, 27, to), [bx, by] = pol(c, 31, to), [hx, hy] = pol(c, 38.5, to);
   return `<svg class="rose" viewBox="0 0 ${S} ${S}" role="img" aria-label="${W.wind}"><g stroke="var(--ink)" stroke-width=".9" fill="none">${ticks}</g>${letters}
     <circle cx="${c}" cy="${c}" r="27" fill="var(--pit)"/>
-    <g class="needle${shake(o.wind) ? ' gusty' : ''}" style="--amp:${(3 + 13 * shake(o.wind)).toFixed(1)}deg;--dur:${(1.1 - 0.7 * shake(o.wind)).toFixed(2)}s"><g stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${dx.toFixed(1)} ${dy.toFixed(1)}L${ix.toFixed(1)} ${iy.toFixed(1)}M${ox.toFixed(1)} ${oy.toFixed(1)}L${hx.toFixed(1)} ${hy.toFixed(1)}"/><path transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${to})" d="M-5 7.2L0 0L5 7.2"/></g>
-    <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="4.6" fill="var(--ink)"/></g>
+    <g class="needle${shake(o.wind) ? ' gusty' : ''}" style="--amp:${(3 + 13 * shake(o.wind)).toFixed(1)}deg;--dur:${(1.1 - 0.7 * shake(o.wind)).toFixed(2)}s"><g stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${dx.toFixed(1)} ${dy.toFixed(1)}L${ix.toFixed(1)} ${iy.toFixed(1)}M${ox.toFixed(1)} ${oy.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}"/><path transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${to})" d="M0 0L-5.2 8.6L5.2 8.6Z" fill="var(--ink)" stroke-width="1.5"/></g>
+    <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="3.6" fill="var(--ink)"/></g>
     <text x="${c}" y="${c - 1}" text-anchor="middle" font-size="18.2" font-weight="700" fill="var(--ink)">${Math.round(o.wind.sustained)}</text><text x="${c}" y="${c + 13}" text-anchor="middle" font-size="12.9" fill="var(--ink)">mph</text></svg>`;
 }
 function sunArc(o) {

@@ -730,38 +730,36 @@ html.ready #skel { opacity: 0; }
 :root[data-rain="storm"] .rain i { animation-duration: .45s; }
 :root[data-rain="storm"] .rain i + i { animation-duration: .6s; opacity: .85; }
 /* splashes: a small ring that opens and fades where a drop lands; more of them the harder it rains */
-.splash b { position: absolute; width: 14px; height: 5px; margin: -2.5px 0 0 -7px; border-radius: 50%; box-shadow: 0 0 0 1px var(--rainc); opacity: 0; animation: splash 1.8s ease-out infinite; }
-@keyframes splash { 0% { transform: scale(.2); opacity: 0; } 8% { opacity: 1; } 40% { transform: scale(1.5); opacity: 0; } 100% { transform: scale(1.5); opacity: 0; } }
-.splash b:nth-child(1) { left: 44%; top: 27%; animation-delay: -0.71s; animation-duration: 1.44s; }
-.splash b:nth-child(2) { left: 71%; top: 20%; animation-delay: -0.66s; animation-duration: 1.45s; }
-.splash b:nth-child(3) { left: 67%; top: 35%; animation-delay: -0.07s; animation-duration: 1.75s; }
-.splash b:nth-child(4) { left: 11%; top: 38%; animation-delay: -0.16s; animation-duration: 1.74s; }
-.splash b:nth-child(5) { left: 75%; top: 23%; animation-delay: -1.71s; animation-duration: 1.90s; }
-.splash b:nth-child(6) { left: 77%; top: 15%; animation-delay: -1.04s; animation-duration: 1.72s; }
-.splash b:nth-child(7) { left: 31%; top: 13%; animation-delay: -1.00s; animation-duration: 1.51s; }
-.splash b:nth-child(8) { left: 56%; top: 26%; animation-delay: -0.97s; animation-duration: 1.86s; }
-.splash b:nth-child(9) { left: 74%; top: 95%; animation-delay: -0.33s; animation-duration: 1.87s; }
-.splash b:nth-child(10) { left: 84%; top: 32%; animation-delay: -0.67s; animation-duration: 1.84s; }
-.splash b:nth-child(11) { left: 11%; top: 80%; animation-delay: -0.11s; animation-duration: 1.56s; }
-.splash b:nth-child(12) { left: 90%; top: 76%; animation-delay: -0.77s; animation-duration: 1.65s; }
-.splash b:nth-child(13) { left: 77%; top: 66%; animation-delay: -0.65s; animation-duration: 1.60s; }
-.splash b:nth-child(14) { left: 26%; top: 39%; animation-delay: -0.15s; animation-duration: 1.64s; }
+.splash b { position: absolute; width: 14px; height: 5px; margin: -2.5px 0 0 -7px; border-radius: 50%; box-shadow: 0 0 0 1px var(--rainc); opacity: 0; animation: splash1 1.8s ease-out infinite; }
+.splash b:nth-child(1) { left: 44%; top: 27%; animation-name: splash1; }
+.splash b:nth-child(2) { left: 71%; top: 20%; animation-name: splash2; }
+.splash b:nth-child(3) { left: 67%; top: 35%; animation-name: splash3; }
+.splash b:nth-child(4) { left: 11%; top: 38%; animation-name: splash4; }
+.splash b:nth-child(5) { left: 75%; top: 23%; animation-name: splash5; }
+.splash b:nth-child(6) { left: 77%; top: 15%; animation-name: splash6; }
+.splash b:nth-child(7) { left: 31%; top: 13%; animation-name: splash7; }
+.splash b:nth-child(8) { left: 56%; top: 26%; animation-name: splash8; }
+.splash b:nth-child(9) { left: 74%; top: 95%; animation-name: splash9; }
+.splash b:nth-child(10) { left: 84%; top: 32%; animation-name: splash10; }
+.splash b:nth-child(11) { left: 11%; top: 80%; animation-name: splash11; }
+.splash b:nth-child(12) { left: 90%; top: 76%; animation-name: splash12; }
+.splash b:nth-child(13) { left: 77%; top: 66%; animation-name: splash13; }
+.splash b:nth-child(14) { left: 26%; top: 39%; animation-name: splash14; }
 :root[data-rain="drizzle"] .splash b:nth-child(n+4), :root[data-rain="light"] .splash b:nth-child(n+7), :root[data-rain="moderate"] .splash b:nth-child(n+11) { display: none; }
 /* drops on the glass: a bead with a faint wet trail above it, sliding down over the panels and fading out */
 .drops { position: fixed; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 1.2s ease, visibility 0s linear 1.2s; }
 :root[data-rain] .drops { opacity: 1; }
-.drops b { position: absolute; top: 0; width: 4px; height: 6px; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; background: var(--dropc); box-shadow: inset 0 -1px 1px rgba(255, 255, 255, .35); animation: slide 12s cubic-bezier(.5, 0, .8, 1) infinite; }
+.drops b { position: absolute; top: 0; width: 4px; height: 6px; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; background: var(--dropc); box-shadow: inset 0 -1px 1px rgba(255, 255, 255, .35); animation: slide1 15s cubic-bezier(.5, 0, .8, 1) infinite; }
 .drops b::before { content: ""; position: absolute; left: 1px; bottom: 4px; width: 2px; height: var(--len, 60px); border-radius: 1px; background: linear-gradient(to top, var(--dropc), transparent); opacity: .5; }
-@keyframes slide { 0% { transform: translate3d(0, -12vh, 0); opacity: 0; } 10% { opacity: 1; } 85% { opacity: .9; } 100% { transform: translate3d(0, 105vh, 0); opacity: 0; } }
-.drops b:nth-child(1) { left: 67%; animation-delay: -12.3s; animation-duration: 14.1s; --len: 58px; }
-.drops b:nth-child(2) { left: 81%; animation-delay: -13.7s; animation-duration: 9.8s; --len: 66px; }
-.drops b:nth-child(3) { left: 25%; animation-delay: -10.6s; animation-duration: 10.1s; --len: 71px; }
-.drops b:nth-child(4) { left: 57%; animation-delay: -0.5s; animation-duration: 13.7s; --len: 88px; }
-.drops b:nth-child(5) { left: 75%; animation-delay: -8.0s; animation-duration: 15.1s; --len: 60px; }
-.drops b:nth-child(6) { left: 47%; animation-delay: -9.7s; animation-duration: 13.2s; --len: 77px; }
-.drops b:nth-child(7) { left: 62%; animation-delay: -1.0s; animation-duration: 9.7s; --len: 57px; }
-.drops b:nth-child(8) { left: 64%; animation-delay: -9.8s; animation-duration: 9.5s; --len: 86px; }
-.drops b:nth-child(9) { left: 93%; animation-delay: -4.3s; animation-duration: 13.0s; --len: 83px; }
+.drops b:nth-child(1) { left: 67%; animation-name: slide1; --len: 58px; }
+.drops b:nth-child(2) { left: 81%; animation-name: slide2; --len: 66px; }
+.drops b:nth-child(3) { left: 25%; animation-name: slide3; --len: 71px; }
+.drops b:nth-child(4) { left: 57%; animation-name: slide4; --len: 88px; }
+.drops b:nth-child(5) { left: 75%; animation-name: slide5; --len: 60px; }
+.drops b:nth-child(6) { left: 47%; animation-name: slide6; --len: 77px; }
+.drops b:nth-child(7) { left: 62%; animation-name: slide7; --len: 57px; }
+.drops b:nth-child(8) { left: 64%; animation-name: slide8; --len: 86px; }
+.drops b:nth-child(9) { left: 93%; animation-name: slide9; --len: 83px; }
 :root[data-rain="drizzle"] .drops b:nth-child(n+3), :root[data-rain="light"] .drops b:nth-child(n+5), :root[data-rain="moderate"] .drops b:nth-child(n+7) { display: none; }
 @media (prefers-reduced-motion: reduce) { .rain, .drops { display: none; } }
 /* Reset: a small pill on the picker's lower edge, beneath the chosen hour, shown only away from today and now. Half of it sits in the
@@ -862,3 +860,30 @@ html.ready #skel { opacity: 0; }
 }
 /* Dry hours (21 Dec 2026): once faded out, the rain is hidden outright rather than left running unseen at nothing. */
 :root[data-rain] .rain, :root[data-rain] .drops { visibility: visible; transition: opacity 1.2s ease, visibility 0s; }
+/* Shared timing (Oliver, 21 Dec 2026): the splashes run on two loops of the same length, half a loop apart (one alone left the
+   ground bare at the end of each loop), and each pops at its own moment within its loop; the drops likewise share one longer loop. Each loop that ends asks the browser to restyle the page, and
+   with each splash and drop on its own clock that was dozens of times a second; now it is once a loop. */
+@keyframes splash1 { 0%, 0% { transform: scale(.2); opacity: 0; } 8% { opacity: 1; } 40%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash2 { 0%, 24% { transform: scale(.2); opacity: 0; } 32% { opacity: 1; } 64%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash3 { 0%, 48% { transform: scale(.2); opacity: 0; } 56% { opacity: 1; } 88%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash4 { 0%, 12% { transform: scale(.2); opacity: 0; } 20% { opacity: 1; } 52%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash5 { 0%, 36% { transform: scale(.2); opacity: 0; } 44% { opacity: 1; } 76%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash6 { 0%, 4% { transform: scale(.2); opacity: 0; } 12% { opacity: 1; } 44%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash7 { 0%, 28% { transform: scale(.2); opacity: 0; } 36% { opacity: 1; } 68%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash8 { 0%, 52% { transform: scale(.2); opacity: 0; } 60% { opacity: 1; } 92%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash9 { 0%, 16% { transform: scale(.2); opacity: 0; } 24% { opacity: 1; } 56%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash10 { 0%, 40% { transform: scale(.2); opacity: 0; } 48% { opacity: 1; } 80%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash11 { 0%, 8% { transform: scale(.2); opacity: 0; } 16% { opacity: 1; } 48%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash12 { 0%, 32% { transform: scale(.2); opacity: 0; } 40% { opacity: 1; } 72%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash13 { 0%, 56% { transform: scale(.2); opacity: 0; } 64% { opacity: 1; } 96%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes splash14 { 0%, 20% { transform: scale(.2); opacity: 0; } 28% { opacity: 1; } 60%, 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes slide1 { 0%, 30% { transform: translate3d(0, -12vh, 0); opacity: 0; } 37.0% { opacity: 1; } 89.5% { opacity: .9; } 100%, 100% { transform: translate3d(0, 105vh, 0); opacity: 0; } }
+@keyframes slide2 { 0%, 0% { transform: translate3d(0, -12vh, 0); opacity: 0; } 6.0% { opacity: 1; } 51.0% { opacity: .9; } 60%, 100% { transform: translate3d(0, 105vh, 0); opacity: 0; } }
+@keyframes slide3 { 0%, 15% { transform: translate3d(0, -12vh, 0); opacity: 0; } 23.0% { opacity: 1; } 83.0% { opacity: .9; } 95%, 100% { transform: translate3d(0, 105vh, 0); opacity: 0; } }
+@keyframes slide4 { 0%, 37% { transform: translate3d(0, -12vh, 0); opacity: 0; } 43.3% { opacity: 1; } 90.5% { opacity: .9; } 100%, 100% { transform: translate3d(0, 105vh, 0); opacity: 0; } }
+@keyframes slide5 { 0%, 5% { transform: translate3d(0, -12vh, 0); opacity: 0; } 12.5% { opacity: 1; } 68.8% { opacity: .9; } 80%, 100% { transform: translate3d(0, 105vh, 0); opacity: 0; } }
+@keyframes slide6 { 0%, 10% { transform: translate3d(0, -12vh, 0); opacity: 0; } 18.5% { opacity: 1; } 82.2% { opacity: .9; } 95%, 100% { transform: translate3d(0, 105vh, 0); opacity: 0; } }
+@keyframes slide7 { 0%, 48% { transform: translate3d(0, -12vh, 0); opacity: 0; } 53.2% { opacity: 1; } 92.2% { opacity: .9; } 100%, 100% { transform: translate3d(0, 105vh, 0); opacity: 0; } }
+@keyframes slide8 { 0%, 22% { transform: translate3d(0, -12vh, 0); opacity: 0; } 29.8% { opacity: 1; } 88.3% { opacity: .9; } 100%, 100% { transform: translate3d(0, 105vh, 0); opacity: 0; } }
+@keyframes slide9 { 0%, 2% { transform: translate3d(0, -12vh, 0); opacity: 0; } 8.6% { opacity: 1; } 58.1% { opacity: .9; } 68%, 100% { transform: translate3d(0, 105vh, 0); opacity: 0; } }
+.splash b:nth-child(even) { animation-delay: -.9s; }

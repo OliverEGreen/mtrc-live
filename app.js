@@ -1,13 +1,13 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221180749';
-import { CONFIG } from './js/config.js?v=20261221180749';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221180749';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221180749';
-import { RIVER_LINE } from './js/river.js?v=20261221180749';
-import { airBetween } from './js/data.js?v=20261221180749';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221180749';
-import { W, m1, when, distance } from './ui/words.js?v=20261221180749';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221180749';
+import * as store from './js/store.js?v=20261221185950';
+import { CONFIG } from './js/config.js?v=20261221185950';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221185950';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221185950';
+import { RIVER_LINE } from './js/river.js?v=20261221185950';
+import { airBetween } from './js/data.js?v=20261221185950';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221185950';
+import { W, m1, when, distance } from './ui/words.js?v=20261221185950';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221185950';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -1115,7 +1115,15 @@ dark.addEventListener('change', draw);
 let resizing = 0, drawnWidth = window.innerWidth;
 window.addEventListener('resize', () => {
   clearTimeout(resizing);
-  resizing = setTimeout(() => { if (window.innerWidth !== drawnWidth) { drawnWidth = window.innerWidth; draw(); } }, 250);
+  resizing = setTimeout(() => {
+    if (window.innerWidth === drawnWidth) return;
+    drawnWidth = window.innerWidth;
+    // A new width (a phone turned on its side) lays the rows and strips out afresh, so a scroll position kept in pixels points at
+    // some other time. The day and hour rows are rebuilt and centred on the choice, and the Rowability strip on the chosen hour.
+    rowShown = null;
+    for (const id of ['days', 'hours']) { const row = $(id); row._chosen = row._sig = row._base = row._pitch = null; }
+    draw();
+  }, 250);
 });
 // Feeds arriving and the clock ticking redraw the page. Several feeds land within a second of each other, so they are
 // gathered into one redraw, and a redraw waits while the page is being scrolled, touched or a row is turning, so it

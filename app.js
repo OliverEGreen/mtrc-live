@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221123945';
-import { CONFIG } from './js/config.js?v=20261221123945';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221123945';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221123945';
-import { RIVER_LINE } from './js/river.js?v=20261221123945';
-import { airBetween } from './js/data.js?v=20261221123945';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221123945';
-import { W, m1, when, distance } from './ui/words.js?v=20261221123945';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221123945';
-import { applyGlass } from './glass.js?v=20261221123945';
+import * as store from './js/store.js?v=20261221124313';
+import { CONFIG } from './js/config.js?v=20261221124313';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221124313';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221124313';
+import { RIVER_LINE } from './js/river.js?v=20261221124313';
+import { airBetween } from './js/data.js?v=20261221124313';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221124313';
+import { W, m1, when, distance } from './ui/words.js?v=20261221124313';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221124313';
+import { applyGlass } from './glass.js?v=20261221124313';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -236,7 +236,11 @@ function drawGlance(o) {
   const add = (text, status, kind = '', open = -1) => L.push({ text, status, kind, open });
   if (storm(o)) add(hourPassed(o) ? 'Storm. It was not safe to go out.' : 'Storm warning. Do not go out.', o.sky.thunder ? 'Thunder' : `Gusts ${Math.round(o.wind.gust)} mph`, 'red');
   if (o.tide.low) add(o.tide.low === 'veryLow' ? 'Extremely low tide.' : 'Low tide.', `${m1(o.tide.lowest.h)} m`, o.tide.low === 'veryLow' ? 'red' : 'amber');
-  if (o.tide.atWoodOnReturn) add('The wood', 'At the wood on return', 'amber');
+  // high or low water inside the row (counted from now when looking at the present): the stream turns while you are out
+  const live = Date.now() < o.end && (follow || o.start <= Date.now()), from = live ? Math.max(Date.now(), o.start) : o.start;
+  const turn = o.tide.turns.find((k) => k.t >= from && k.t < o.end);
+  if (turn) add(hourPassed(o) ? 'The tide turned during the row.' : 'The tide turns during the row.', hourPassed(o) ? hhmm(turn.t) : `In ${Math.max(1, Math.floor((turn.t - from) / MIN))} min`, 'amber');
+  if (o.tide.atWoodOnReturn) add(hourPassed(o) ? 'Disembarking may have been awkward.' : 'Disembarking may be awkward on return.', 'At the wood', 'amber');
   if (o.wind?.whiteHorses) add('White horses', 'Likely', 'amber');
   // rain, in a word for how hard it falls: drizzle, showers or steady rain, heavy, torrential; wind-driven when it comes with a fresh wind
   if (o.sky?.rain) {
@@ -247,7 +251,11 @@ function drawGlance(o) {
   }
   if (o.wind && o.wind.gust >= CONFIG.wind.gustFresh && o.wind.gust < CONFIG.wind.gustSevere) add(hourPassed(o) ? 'There were strong gusts.' : 'Strong gusts are expected.', `${Math.round(o.wind.gust)} mph`, o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : 'amber');
   if (o.tide.belowWood) { const c = o.tide.woodCross[0]; add('Water is below the wood.', c ? `${c.dir === 'falling' ? 'From' : 'Until'} ${hhmm(c.t)}` : ''); }
-  if (o.light.lightsNeeded) add('Lights are needed for night rowing.', '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));
+  // why lights are needed, first: the whole row in the dark (before sunrise or after dark), or the sun rising or setting during it
+  if (o.light.lightsNeeded) {
+    const why = o.light.state === 'sunsets' ? 'Sunset during the row' : o.light.state === 'sunrises' ? 'Sunrise during the row' : o.end <= o.light.sunrise ? 'Before sunrise' : 'After dark';
+    add(`${why} — lights ${hourPassed(o) ? 'were' : 'are'} needed for night rowing.`, '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));
+  }
   if (o.sky?.fog) add('Visibility', `Reduced · ${visText(o.sky.visibility)}`, 'amber');
   for (const e of o.events) add(e.title, evTime(e), '', e.detail ? act(() => openWindow({ title: e.title, body: para(e.detail) })) : -1);
   for (const p of spillPlaces(o.spills, o)) add(`Sewage spill · ${cap(p.place.replace(/^the /, ''))}`, p.word, p.flag ? 'amber' : '', act(() => spillWindow(o.spills.filter((x) => x.place === p.place), o)));
@@ -567,7 +575,7 @@ const ROW_WORD = { wind: 'wind', gust: 'gusts', waves: 'waves', cold: 'cold', ag
 // the biggest few reasons, in words; darkness is always among them when it counts at all
 const why = (r, n) => { const top = r.off.slice(0, n), d = r.off.find((x) => x.key === 'dark' || x.key === 'dusk'); if (d && !top.includes(d)) top[n - 1] = d; return andList(top.map((x) => ROW_WORD[x.key])); };
 // a word for a score: a storm is dangerous whatever the number
-const rating = (r) => (r.storm ? 'Dangerous' : r.score >= 85 ? 'Excellent' : r.score >= 70 ? 'Good' : r.score >= 55 ? 'Acceptable' : r.score >= 40 ? 'Fair' : 'Poor');
+const rating = (r) => (r.storm ? 'Dangerous' : r.score >= 85 ? 'Excellent' : r.score >= 70 ? 'Good' : r.score >= 55 ? 'Acceptable' : r.score >= 40 ? 'Fair' : r.score >= 20 ? 'Poor' : 'Very poor');
 // red at 0, amber at 50, green at 100
 const rowColour = (n) => { const [a, b, t] = n < 50 ? ['#ff6b5e', '#ffc04d', n / 50] : ['#ffc04d', '#4fd18b', (n - 50) / 50]; return mix(a, b, t); };
 // what lowered a score, in words only: the weights themselves are not given

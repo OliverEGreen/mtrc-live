@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221125756';
-import { CONFIG } from './js/config.js?v=20261221125756';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221125756';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221125756';
-import { RIVER_LINE } from './js/river.js?v=20261221125756';
-import { airBetween } from './js/data.js?v=20261221125756';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221125756';
-import { W, m1, when, distance } from './ui/words.js?v=20261221125756';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221125756';
-import { applyGlass } from './glass.js?v=20261221125756';
+import * as store from './js/store.js?v=20261221130155';
+import { CONFIG } from './js/config.js?v=20261221130155';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221130155';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221130155';
+import { RIVER_LINE } from './js/river.js?v=20261221130155';
+import { airBetween } from './js/data.js?v=20261221130155';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221130155';
+import { W, m1, when, distance } from './ui/words.js?v=20261221130155';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221130155';
+import { applyGlass } from './glass.js?v=20261221130155';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -626,7 +626,11 @@ function seaLine(cm) {
   let d = '';
   const wl = VW / waves, dur = cm < 3 ? 7 : cm < 10 ? 4 : 2.4;      // the choppier, the faster it rolls
   for (let x = -Math.ceil(wl); x <= VW; x += 1) { const th = (x / VW) * waves * 2 * Math.PI; d += `${x === -Math.ceil(wl) ? 'M' : 'L'}${x} ${(mid - (A * (Math.cos(th) + k * Math.cos(2 * th))) / (1 + k)).toFixed(2)}`; }
-  return `<div class="seabox"><svg viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none" role="img" aria-label="Waves"><path class="roll" style="--wl:${wl.toFixed(3)};--dur:${dur}s" d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".75" vector-effect="non-scaling-stroke"/></svg></div>`;
+  // The line is drawn one wavelength wider than the box, inside a plain HTML layer that is slid along by exactly one wavelength.
+  // Moving an HTML layer is done by the compositor alone; moving the SVG path itself made Safari redraw it on every frame, which
+  // stuttered while the page scrolled.
+  const over = (wl / VW) * 100;
+  return `<div class="seabox"><div class="roll" style="width:${(100 + over).toFixed(3)}%;margin-left:${(-over).toFixed(3)}%;--shift:${((wl / (VW + wl)) * 100).toFixed(3)}%;--dur:${dur}s"><svg viewBox="${(-wl).toFixed(3)} 0 ${(VW + wl).toFixed(3)} ${VH}" preserveAspectRatio="none" role="img" aria-label="Waves"><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".75" vector-effect="non-scaling-stroke"/></svg></div></div>`;
 }
 const tile = (title, body, say = '', cls = '') => `<section class="tile card ${cls}"><h2 class="t">${title}</h2>${body}${say ? `<p class="say">${say}</p>` : ''}</section>`;
 function drawPanels(o, st) {

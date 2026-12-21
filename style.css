@@ -809,4 +809,12 @@ html.ready #skel { opacity: 0; }
 .choice input:focus-visible + span { box-shadow: 0 0 0 2px #fff; }
 .tight .choice { margin-bottom: 8px; }
 .tight .choice span { height: 28px; }
-
+/* Drizzle is not light rain: many tiny drops, barely streaked, drifting down slowly through a faint mist. It makes no splashes and
+   does not run down the glass. */
+:root[data-rain="drizzle"] .rain { opacity: .9; }
+:root[data-rain="drizzle"] .rain i { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='160'%3E%3Cpath d='M55 85v2.8M56 77v2.0M25 78v2.1M93 18v1.3M14 121v2.2M9 145v2.9M77 93v0.9M6 80v0.6M25 39v0.6M56 67v2.6M62 96v1.7M78 70v1.2M116 147v2.6M83 49v1.1M36 14v2.4M49 126v1.5M111 126v0.5M27 135v1.7M114 61v0.7M74 116v1.2M14 52v2.9M89 21v1.1M15 13v2.5M24 85v1.6M25 109v0.8M76 21v1.6' stroke='%23000' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='160'%3E%3Cpath d='M55 85v2.8M56 77v2.0M25 78v2.1M93 18v1.3M14 121v2.2M9 145v2.9M77 93v0.9M6 80v0.6M25 39v0.6M56 67v2.6M62 96v1.7M78 70v1.2M116 147v2.6M83 49v1.1M36 14v2.4M49 126v1.5M111 126v0.5M27 135v1.7M114 61v0.7M74 116v1.2M14 52v2.9M89 21v1.1M15 13v2.5M24 85v1.6M25 109v0.8M76 21v1.6' stroke='%23000' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E"); animation-duration: 3.2s; }
+:root[data-rain="drizzle"] .rain i + i { display: block; -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='130'%3E%3Cpath d='M21 35v1.8M70 39v1.6M21 49v1.6M57 15v1.8M21 33v1.5M31 38v0.4M11 70v0.7M53 46v1.0M83 59v1.2M75 25v0.5M78 97v0.7M20 88v1.7M20 112v1.6M53 52v0.5M7 114v0.7M62 33v1.5M53 37v0.6M63 12v0.6' stroke='%23000' stroke-width='0.9' stroke-linecap='round'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='130'%3E%3Cpath d='M21 35v1.8M70 39v1.6M21 49v1.6M57 15v1.8M21 33v1.5M31 38v0.4M11 70v0.7M53 46v1.0M83 59v1.2M75 25v0.5M78 97v0.7M20 88v1.7M20 112v1.6M53 52v0.5M7 114v0.7M62 33v1.5M53 37v0.6M63 12v0.6' stroke='%23000' stroke-width='0.9' stroke-linecap='round'/%3E%3C/svg%3E"); animation-duration: 4.6s; opacity: .7; }
+.rain::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 20%, var(--rainc) 160%); opacity: 0; transition: opacity 1.2s ease; }
+:root[data-rain="drizzle"] .rain::after { opacity: .35; }
+:root[data-rain="drizzle"] .splash, :root[data-rain="drizzle"] .drops { display: none; }
+.rowstrip.hasnow .rb.sel em:not(.now) { font-weight: 400; color: var(--ink-2); }   /* Now is the one bold label; the hour beside it stays plain */

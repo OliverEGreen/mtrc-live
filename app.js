@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221123157';
-import { CONFIG } from './js/config.js?v=20261221123157';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221123157';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221123157';
-import { RIVER_LINE } from './js/river.js?v=20261221123157';
-import { airBetween } from './js/data.js?v=20261221123157';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221123157';
-import { W, m1, when, distance } from './ui/words.js?v=20261221123157';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221123157';
-import { applyGlass } from './glass.js?v=20261221123157';
+import * as store from './js/store.js?v=20261221123945';
+import { CONFIG } from './js/config.js?v=20261221123945';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221123945';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221123945';
+import { RIVER_LINE } from './js/river.js?v=20261221123945';
+import { airBetween } from './js/data.js?v=20261221123945';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221123945';
+import { W, m1, when, distance } from './ui/words.js?v=20261221123945';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221123945';
+import { applyGlass } from './glass.js?v=20261221123945';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -600,7 +600,7 @@ function drawRowability(o) {
   }).join('');
   $('rowhead').innerHTML = head;
   const strip = $('rowstrip'), left = strip.scrollLeft;
-  strip.className = 'hscroll rowstrip bars-row';
+  strip.className = `hscroll rowstrip bars-row${nowSlot != null ? ' hasnow' : ''}`;   // with Now on the strip, the hour labels stay plain
   strip.innerHTML = cells;
   // Centred on Now while following the present (moving along as the minutes pass), otherwise on the chosen hour; between those moments
   // the strip stays where it was scrolled.

@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221111224';
-import { CONFIG } from './js/config.js?v=20261221111224';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221111224';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221111224';
-import { RIVER_LINE } from './js/river.js?v=20261221111224';
-import { airBetween } from './js/data.js?v=20261221111224';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221111224';
-import { W, m1, when, distance } from './ui/words.js?v=20261221111224';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221111224';
-import { applyGlass } from './glass.js?v=20261221111224';
+import * as store from './js/store.js?v=20261221111410';
+import { CONFIG } from './js/config.js?v=20261221111410';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221111410';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221111410';
+import { RIVER_LINE } from './js/river.js?v=20261221111410';
+import { airBetween } from './js/data.js?v=20261221111410';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221111410';
+import { W, m1, when, distance } from './ui/words.js?v=20261221111410';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221111410';
+import { applyGlass } from './glass.js?v=20261221111410';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -687,8 +687,8 @@ function drawPanels(o, st) {
     tile('Rain', o.sky ? big(`${o.sky.rainMm < 0.05 ? (o.sky.rain ? '<0.1' : '0') : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
     tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
     (o.spills.length || o.spillsAway.length ? `<button class="tile card presses" type="button" data-open="${act(() => spillWindow([...o.spills, ...o.spillsAway], o))}"><h2 class="t">Sewage spills</h2>${sewFig}<p class="say">${sewSay}</p></button>` : tile('Sewage spills', sewFig, sewSay)) +   // pressable for the same window as its row in Conditions at a glance; the chevron is on that row only
-    tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : down('events') ? '' : big('None'), todays.length ? todays.map(evTime).join('<br>') : nextEv ? evDate(nextEv) : down('events')) +
-    `<section class="tile card wide cycle"><h2 class="t">Moon and tides</h2>${cycle(o, st)}</section>`;
+    tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : down('events') ? '' : big('None'), todays.length ? todays.map(evTime).join('<br>') : nextEv ? evDate(nextEv) : down('events')) ;
+  $('moon').innerHTML = `<h2 class="t">Moon and tides</h2>${cycle(o, st)}`;
   $('pattern').onclick = () => {
     // Oliver's own sheet for the pattern in force at the start of the chosen hour, whole and as supplied: never cropped
     const img = new Image();
@@ -804,7 +804,7 @@ $('app').innerHTML = `
       <div class="hscroll" id="hourly"></div>
     </section>
   </div>
-  <div class="col"><section class="tile" id="boats" hidden></section><section class="tile card wide" id="rowability" hidden><h2 class="t">Rowability</h2><div class="rowhead" id="rowhead"></div><div class="hscroll rowstrip" id="rowstrip"></div></section><div class="grid" id="panels"></div></div>
+  <div class="col"><section class="tile" id="boats" hidden></section><section class="tile card wide" id="rowability" hidden><h2 class="t">Rowability</h2><div class="rowhead" id="rowhead"></div><div class="hscroll rowstrip" id="rowstrip"></div></section><div class="grid" id="panels"></div><section class="tile card wide cycle" id="moon"></section></div>
   </div>
   <footer class="about"><button class="footbtn" type="button" id="see-sources">See data sources</button><button class="footbtn" type="button" id="contact-author">Contact author</button></footer>`;
 
@@ -837,6 +837,16 @@ for (const b of document.querySelectorAll('.nav')) b.onclick = () => {
   glide(row, el, () => settle(id));
 };
 tooltips();
+// On a wide screen the full-width panels (Boats, Rowability, Moon and tides) follow the others down the left column and the small
+// paired tiles keep the right column to themselves. On a phone everything is one column, in the order it always was.
+const wideScreen = matchMedia('(min-width: 720px)');
+function arrange() {
+  const [left, right] = document.querySelectorAll('#app .board > .col');
+  if (wideScreen.matches) left.append($('boats'), $('rowability'), $('moon'));
+  else { right.prepend($('boats'), $('rowability')); right.append($('moon')); }
+}
+arrange();
+wideScreen.addEventListener('change', () => { arrange(); queueDraw(); });
 $('reset').onclick = () => setStart(roundTo(Date.now(), 30), true);   // back to today and now
 $('see-sources').onclick = () => openWindow({ title: 'Data sources', body: sources() });
 $('contact-author').onclick = openContact;

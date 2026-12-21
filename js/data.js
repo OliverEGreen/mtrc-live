@@ -1,6 +1,6 @@
 // Live data feeds. Everything here is free, needs no key, and can be read straight from a browser.
-import { CONFIG } from './config.js?v=20261221130155';
-import { HOUR, MIN } from './time.js?v=20261221130155';
+import { CONFIG } from './config.js?v=20261221130502';
+import { HOUR, MIN } from './time.js?v=20261221130502';
 
 const getJSON = async (url) => {
   const res = await fetch(url, { cache: 'no-store' });

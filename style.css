@@ -789,11 +789,9 @@ html.ready #skel { opacity: 0; }
 .seabox .roll svg { display: block; width: 100%; height: 100%; }
 @keyframes roll { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(var(--shift), 0, 0); } }
 @media (prefers-reduced-motion: reduce) { .rose .needle.gusty, .seabox .roll { animation: none; } }
-/* on a wide screen the day and hour rows run the full width, showing more of each; days keep a fixed spacing, so more fit.
-   Capped at 15 days in view (today and the 7 days the row reaches back, either side), so with today in the middle the row's
-   wrap-round from its last day to its first never shows. */
+/* on a wide screen the day and hour rows run the full width, showing more of each; days keep a fixed spacing, so more fit. */
 @media (min-width: 720px) {
-  #app .pick-in { max-width: 1180px; }
+  #app .pick-in { max-width: none; }
   #app .day { flex: 0 0 74px; }
   #app .days::before, #app .days::after { flex: 0 0 calc(50% - 37px); }
 }

@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221130155';
-import { CONFIG } from './js/config.js?v=20261221130155';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221130155';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221130155';
-import { RIVER_LINE } from './js/river.js?v=20261221130155';
-import { airBetween } from './js/data.js?v=20261221130155';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221130155';
-import { W, m1, when, distance } from './ui/words.js?v=20261221130155';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221130155';
-import { applyGlass } from './glass.js?v=20261221130155';
+import * as store from './js/store.js?v=20261221130502';
+import { CONFIG } from './js/config.js?v=20261221130502';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221130502';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221130502';
+import { RIVER_LINE } from './js/river.js?v=20261221130502';
+import { airBetween } from './js/data.js?v=20261221130502';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221130502';
+import { W, m1, when, distance } from './ui/words.js?v=20261221130502';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221130502';
+import { applyGlass } from './glass.js?v=20261221130502';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -74,25 +74,26 @@ function rain(o) {
 const BACK = 7, AHEAD = 14;          // days either side of today that the date and time rows reach
 const span = () => { const t = dayStart(Date.now()); return [addDays(t, -BACK), addDays(t, AHEAD + 1)]; };
 const mod = (i, n) => ((i % n) + n) % n;
-function setStart(t, f = false) { const [a, b] = span(); start = a + mod(t - a, b - a); follow = f; draw(); }   // past either end it comes round again
+function setStart(t, f = false) { const [a, b] = span(); start = Math.min(b - HOUR, Math.max(a, t)); follow = f; draw(); }   // held at either end: the rows stop there
 const sameClock = (day0) => { const p = parts(start), d = parts(day0 + 12 * HOUR); return londonTime(d.y, d.m, d.d, p.hh, p.mm); };
 const SKY = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy', 45: 'Fog', 48: 'Fog', 51: 'Drizzle', 53: 'Drizzle', 55: 'Drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain', 71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow', 80: 'Showers', 81: 'Showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Snow showers', 95: 'Thunderstorm', 96: 'Thunderstorm', 99: 'Thunderstorm' };
 
-// The date row and the time row are carousels with no end: past the last day or hour comes the first again.
-// Turning a row only browses. A tap on a day or an hour chooses it. Each row is drawn as a window of items around
-// an anchor (the choice, until the row is turned far enough to need a new window).
+// The date row and the time row run from the first day the page has data for to the last, and stop at each end (Oliver,
+// 21 Dec 2026: "If we only go back as far as the 14th, we only show as far back as the 14th"). Turning a row only browses;
+// a tap on a day or an hour chooses it.
 const ROWS = {
-  days: { half: 21, list: [], sel: 0, key: (v) => `data-day="${v}"`, label: (v) => { const s = shortDay(v + 12 * HOUR); return `<small>${v === dayStart(Date.now()) ? W.today : s.wd}</small><b>${s.d}</b>`; }, cls: 'day' },
-  hours: { half: 120, list: [], sel: 0, nowT: 0, key: (v) => `data-t="${v}"`, label: (v) => (v === ROWS.hours.nowT ? W.now : String(parts(v).hh).padStart(2, '0')), cls: 'hour' },
+  days: { list: [], sel: 0, key: (v) => `data-day="${v}"`, label: (v) => { const s = shortDay(v + 12 * HOUR); return `<small>${v === dayStart(Date.now()) ? W.today : s.wd}</small><b>${s.d}</b>`; }, cls: 'day' },
+  hours: { list: [], sel: 0, nowT: 0, key: (v) => `data-t="${v}"`, label: (v) => (v === ROWS.hours.nowT ? W.now : String(parts(v).hh).padStart(2, '0')), cls: 'hour' },
 };
+const itemAt = (row, i) => row.querySelector(`[data-i="${i}"]`);
 function centre(row, el) { if (!el) return; const a = el.getBoundingClientRect(), b = row.getBoundingClientRect(); row._auto = performance.now(); row.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2); }
 const chosenIn = (row) => { const b = row.getBoundingClientRect(), mid = b.left + b.width / 2; let best = null, gap = Infinity; for (const el of row.querySelectorAll('[aria-pressed="true"]')) { const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; best = el; } } return best; };
 const middle = (row) => { const b = row.getBoundingClientRect(), mid = b.left + b.width / 2; let best = null, gap = Infinity; for (const el of row.children) { if (el.dataset.i == null) continue; const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; best = el; } } return best; };
 function renderRow(id) {
-  const R = ROWS[id], row = $(id), n = R.list.length, sig = `${R.list[0]}|${n}|${row._anchor}|${R.sel}|${R.nowT ?? ''}|${dayStart(Date.now())}`;
+  const R = ROWS[id], row = $(id), n = R.list.length, sig = `${R.list[0]}|${n}|${R.sel}|${R.nowT ?? ''}|${dayStart(Date.now())}`;
   if (row._sig === sig) return false;                          // nothing to redraw, so a finger on the row is not disturbed
   let html = '';
-  for (let k = -R.half; k <= R.half; k++) { const i = mod(row._anchor + k, n), v = R.list[i]; html += `<button class="${R.cls}" type="button" data-i="${i}" ${R.key(v)} aria-pressed="${i === R.sel}">${R.label(v)}</button>`; }
+  for (let i = 0; i < n; i++) { const v = R.list[i]; html += `<button class="${R.cls}" type="button" data-i="${i}" ${R.key(v)} aria-pressed="${i === R.sel}">${R.label(v)}</button>`; }
   row.innerHTML = html; row._sig = sig;
   return true;
 }
@@ -101,7 +102,7 @@ function mark(id) {
   const R = ROWS[id], row = $(id), el = chosenIn(row), b = row.getBoundingClientRect();
   let side = 0;
   if (el) { const r = el.getBoundingClientRect(), c = r.left + r.width / 2; side = c < b.left ? -1 : c > b.right ? 1 : 0; }
-  else { const d = mod(R.sel - (+middle(row)?.dataset.i || 0), R.list.length); side = d <= R.list.length / 2 ? 1 : -1; }
+  else side = R.sel > (+middle(row)?.dataset.i || 0) ? 1 : -1;
   for (const btn of document.querySelectorAll(`.nav[data-row="${id}"]`)) btn.classList.toggle('away', +btn.dataset.dir === side);
 }
 // A tap turns the row until the item is in the middle; `done` runs when it gets there. Frames are timed by the screen
@@ -182,14 +183,14 @@ function drawWhen(o) {
       for (const c of row.querySelectorAll(`[data-day="${d0}"]`)) { const r = c.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; el = c; } }
       if (el && gap > 1 && gap < b.width) {
         row._chosen = chosen;
-        glide(row, el, () => { row._anchor = ROWS.days.sel; renderRow('days'); centre(row, row.children[ROWS.days.half]); mark('days'); }, true);
+        glide(row, el, () => { renderRow('days'); centre(row, itemAt(row, ROWS.days.sel)); mark('days'); }, true);
         continue;
       }
     }
-    if (moved) { row._anchor = R.sel; row._chosen = chosen; }  // a new choice: the row is drawn around it and it goes to the middle
+    if (moved) row._chosen = chosen;                            // a new choice: it goes to the middle
     const at = row.scrollLeft;
-    if (renderRow(id)) { if (moved) centre(row, row.children[R.half]); else row.scrollLeft = at; }
-    else if (moved) centre(row, row.children[R.half]);
+    if (renderRow(id)) { if (moved) centre(row, itemAt(row, R.sel)); else row.scrollLeft = at; }
+    else if (moved) centre(row, itemAt(row, R.sel));
     mark(id);
   }
   const notes = store.dayNote(d0);
@@ -919,7 +920,7 @@ for (const b of document.querySelectorAll('.nav')) b.onclick = () => {
   if (b.classList.contains('away')) {
     const el = chosenIn(row);
     if (el) glide(row, el, () => settle(id));
-    else { row._anchor = ROWS[id].sel; renderRow(id); centre(row, row.children[ROWS[id].half]); mark(id); }
+    else { renderRow(id); centre(row, itemAt(row, ROWS[id].sel)); mark(id); }
     return;
   }
   let el = middle(row);
@@ -965,11 +966,6 @@ function mouseScroll(el, wheel) {
 // After a row has been turned: redraw its window around whatever is now in the middle once it has gone far from
 // the anchor (so there is never an end to reach), and light the scroll button if the choice is out of view.
 function settle(id) {
-  const R = ROWS[id], row = $(id), el = middle(row);
-  if (el) {
-    const far = Math.abs([...row.children].indexOf(el) - R.half);
-    if (far > R.half / 3) { row._anchor = +el.dataset.i; renderRow(id); centre(row, row.children[R.half]); }
-  }
   mark(id);
 }
 function carousel(id) {

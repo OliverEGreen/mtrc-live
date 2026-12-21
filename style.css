@@ -818,3 +818,12 @@ html.ready #skel { opacity: 0; }
 :root[data-rain="drizzle"] .rain::after { opacity: .35; }
 :root[data-rain="drizzle"] .splash, :root[data-rain="drizzle"] .drops { display: none; }
 .rowstrip.hasnow .rb.sel em:not(.now) { font-weight: 400; color: var(--ink-2); }   /* Now is the one bold label; the hour beside it stays plain */
+/* One gentle fade at the left and right ends of everything that runs to a panel's edges: the day and hour rows, the Conditions strip,
+   the Rowability bars, the wave line and the sun's arc. The tide graph fades its curve the same way (an SVG mask in app.js), leaving the
+   times and heights at its ends fully legible. */
+:root { --edge-fade: 28px; }
+.rowwrap > .days, .rowwrap > .hours, #hourly, #rowstrip, .seabox, .wavebox svg {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--edge-fade), #000 calc(100% - var(--edge-fade)), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 var(--edge-fade), #000 calc(100% - var(--edge-fade)), transparent);
+}
+

@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221124724';
-import { CONFIG } from './js/config.js?v=20261221124724';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221124724';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221124724';
-import { RIVER_LINE } from './js/river.js?v=20261221124724';
-import { airBetween } from './js/data.js?v=20261221124724';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221124724';
-import { W, m1, when, distance } from './ui/words.js?v=20261221124724';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221124724';
-import { applyGlass } from './glass.js?v=20261221124724';
+import * as store from './js/store.js?v=20261221125054';
+import { CONFIG } from './js/config.js?v=20261221125054';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221125054';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221125054';
+import { RIVER_LINE } from './js/river.js?v=20261221125054';
+import { airBetween } from './js/data.js?v=20261221125054';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221125054';
+import { W, m1, when, distance } from './ui/words.js?v=20261221125054';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221125054';
+import { applyGlass } from './glass.js?v=20261221125054';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -292,13 +292,13 @@ function drawChart(o, st) {
     return `${warn ? '' : `<circle ${at} r="3" fill="var(--ink)"/>`}<text x="${tx}" y="${ty.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600">${hhmm(e.t)}</text><text class="mid" x="${tx}" y="${(ty + 11).toFixed(1)}" text-anchor="middle" font-size="10">${m1(e.h)} m</text>`;
   }).join('');
   geom = { t0, t1, VW, X, base, top, valueAt: (t) => { const h = st.tide.height(t); return { y: Y(h), text: `${m1(h)} m` }; } };
-  box.innerHTML = `<div class="chart-in" style="width:${VW}px"><svg width="${VW}" height="${VH}" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Tide"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--water)" stop-opacity=".5"/><stop offset="1" stop-color="var(--water)" stop-opacity=".04"/></linearGradient>
+  box.innerHTML = `<div class="chart-in" style="width:${VW}px"><svg width="${VW}" height="${VH}" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Tide"><defs><linearGradient id="edgeg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${VW}" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="${(28 / VW).toFixed(4)}" stop-color="#fff"/><stop offset="${(1 - 28 / VW).toFixed(4)}" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="edge" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><rect width="${VW}" height="${VH}" fill="url(#edgeg)"/></mask><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--water)" stop-opacity=".5"/><stop offset="1" stop-color="var(--water)" stop-opacity=".04"/></linearGradient>
     <clipPath id="hr"><rect x="${xa.toFixed(1)}" y="0" width="${Math.max(0, xb - xa).toFixed(1)}" height="${VH}"/></clipPath><clipPath id="up"><rect x="0" y="0" width="${VW}" height="${yw}"/></clipPath><clipPath id="dn"><rect x="0" y="${yw}" width="${VW}" height="${VH}"/></clipPath></defs>
-    <path d="${line}L${VW} ${base}L0 ${base}Z" fill="url(#g)"/>
+    <g mask="url(#edge)"><path d="${line}L${VW} ${base}L0 ${base}Z" fill="url(#g)"/>
     <rect class="slice" x="${xa.toFixed(1)}" y="4" width="${Math.max(0, xb - xa).toFixed(1)}" height="${base - 4}" rx="4" fill="var(--ink)"/>
     <path d="M0 ${yw}H${VW}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="4 4" opacity=".8"/>
     <path d="${line}" fill="none" stroke="var(--water)" stroke-width="2.5" stroke-linejoin="round" clip-path="url(#up)"/><path d="${line}" fill="none" stroke="var(--water)" stroke-width="2.5" stroke-linejoin="round" opacity=".4" clip-path="url(#dn)"/>
-    <path d="${line}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" clip-path="url(#hr)"/>${marks}
+    <path d="${line}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" clip-path="url(#hr)"/></g>${marks}
     <g id="pinmark" opacity="0"><path id="pinline" d="" stroke="var(--ink)" stroke-width="1" opacity=".6"/><circle id="pindot" r="4.5" fill="var(--ink)"/></g></svg>${flash.join('')}<div class="pin" id="pin"></div></div>`;
 }
 let pinTimer = 0;
@@ -575,13 +575,13 @@ const ROW_WORD = { wind: 'wind', gust: 'gusts', waves: 'waves', cold: 'cold', ag
 // the biggest few reasons, in words; darkness is always among them when it counts at all
 const why = (r, n) => { const top = r.off.slice(0, n), d = r.off.find((x) => x.key === 'dark' || x.key === 'dusk'); if (d && !top.includes(d)) top[n - 1] = d; return andList(top.map((x) => ROW_WORD[x.key])); };
 // a word for a score: a storm is dangerous whatever the number
-const rating = (r) => (r.storm ? 'Dangerous' : r.score >= 85 ? 'Excellent' : r.score >= 70 ? 'Good' : r.score >= 55 ? 'Acceptable' : r.score >= 40 ? 'Fair' : r.score >= 20 ? 'Poor' : 'Very poor');
+const rating = (r) => (r.storm ? 'Dangerous' : r.score >= 90 ? 'Ideal' : r.score >= 85 ? 'Excellent' : r.score >= 70 ? 'Good' : r.score >= 55 ? 'Acceptable' : r.score >= 40 ? 'Fair' : r.score >= 20 ? 'Poor' : 'Very poor');
 // red at 0, amber at 50, green at 100
 const rowColour = (n) => { const [a, b, t] = n < 50 ? ['#ff6b5e', '#ffc04d', n / 50] : ['#ffc04d', '#4fd18b', (n - 50) / 50]; return mix(a, b, t); };
 // what lowered a score, in words only: the weights themselves are not given
 const andList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
 const rowExplain = (r, label) => !r ? `${label}: no forecast for this time.`
-  : `${label}: ${rating(r)} conditions for rowing${r.storm ? '. Do not go out' : ''}. ${r.score} out of 100. ${r.off.length ? `Lowered mostly by ${why(r, 3)}.` : 'Nothing is holding it back.'}`;
+  : `${label}: ${rating(r)} conditions for rowing${r.storm ? '. Do not go out' : ''}. ${r.score} out of 100.${!r.storm && r.score >= 90 ? '' : ` ${r.off.length ? `Lowered mostly by ${why(r, 3)}.` : 'Nothing is holding it back.'}`}`;   // 90 or more: ideal, nothing to explain
 let rowCache = { key: '', list: [] }, rowShown = null;
 function rowSlots(o, step) {                                      // every slot of the chosen day, each an hour's row starting there
   const st = store.getState(), d0 = dayStart(o.start), key = `${d0}|${step}|${st.updated.wx}|${st.updated.overflows}|${st.updated.gauges}|${Math.floor(Date.now() / (10 * MIN))}`;
@@ -598,7 +598,7 @@ function drawRowability(o) {
   const r = rowability(o), step = 10, slots = rowSlots(o, step), h0 = floorTo(o.start, 60), inHour = (t) => t >= h0 && t < h0 + HOUR,
     nowSlot = dayStart(Date.now()) === dayStart(o.start) ? floorTo(Date.now(), 10) : null;   // the clock hour the chosen time falls in, so the picked-out bars line up with the hour groups
   const head = r ? `<button class="rowscore" type="button" data-explain="${esc(rowExplain(r, 'This hour'))}"><span class="big">${r.score}</span><span class="of">/100</span></button>
-      <p class="say">${r.storm ? pill(hourPassed(o) ? 'Dangerous. It was not safe to go out.' : 'Dangerous. Do not go out.', 'red') : `<b class="rate">${rating(r)}.</b> ${r.off.length ? `Lowered mostly by ${why(r, 2)}.` : 'Nothing is holding it back.'}`}</p>` : `<p class="say">${noWx(store.getState())}</p>`;
+      <p class="say">${r.storm ? pill(hourPassed(o) ? 'Dangerous. It was not safe to go out.' : 'Dangerous. Do not go out.', 'red') : r.score >= 90 ? '<b class="rate">Ideal conditions.</b>' : `<b class="rate">${rating(r)}.</b> ${r.off.length ? `Lowered mostly by ${why(r, 2)}.` : 'Nothing is holding it back.'}`}</p>` : `<p class="say">${noWx(store.getState())}</p>`;
   const cells = slots.map(({ t, r: s }) => {
     const tip = esc(rowExplain(s, hhmm(t))), sel = inHour(t) ? ' sel' : '';
     // each hour labelled under its first bar; Now under the 10 minutes that hold the present, on today's strip. The two fit side by side

@@ -1,9 +1,9 @@
 // Turns tide, weather and light into the facts a rower needs for one outing.
 // No wording or presentation lives here: assess() returns numbers, times and plain codes.
-import { CONFIG } from './config.js?v=20261221105929';
-import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261221105929';
-import { weatherAt, airBetween } from './data.js?v=20261221105929';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261221105929';
+import { CONFIG } from './config.js?v=20261221110304';
+import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261221110304';
+import { weatherAt, airBetween } from './data.js?v=20261221110304';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261221110304';
 
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 export const compass = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
@@ -269,6 +269,9 @@ export function assess(start, ctx) {
   return { start, end, tide: tideOut, light, moon: { ...moon, name: moonName(moon.phase) }, wind, sky, uv, pollen, spills, spillsAway, events, live, boats, boatsWhy, ideal };
 }
 
+// A storm: gusts at or above the do-not-boat limit, or thunder.
+export const storm = (o) => !!(o && o.wind && o.sky && (o.wind.gust >= CONFIG.wind.gustSevere || o.sky.thunder));
+
 // How rowable an outing is, 0 to 100: 100 less points for each condition, weighted by CONFIG.rowability.
 // Returns null with no forecast; otherwise { score, off: [{ key, points }] }, the biggest loss first.
 export function rowability(o) {
@@ -283,11 +286,12 @@ export function rowability(o) {
   if (o.wind.whiteHorses) take('whiteHorses', R.whiteHorses); else if (o.wind.againstTide) take('againstTide', R.againstTide);
   if (o.tide.low) take(o.tide.low, R[o.tide.low]); else if (o.tide.belowWood) take('belowWood', R.belowWood);
   if (o.sky.fog) take(o.sky.fog, R[o.sky.fog]);
-  if (o.sky.thunder) take('thunder', R.thunder);
+  if (o.wind.gust >= CONFIG.wind.gustSevere) take('storm', R.storm);
+  if (o.sky.thunder) take('thunder', R.storm);
   if (o.sky.rain) take('rain', R.rain[o.sky.rain]);
-  if (o.light.lightsNeeded) take('dark', R.dark);
+  if (o.light.state === 'dark') take('dark', R.dark); else if (o.light.lightsNeeded) take('dusk', R.dusk);
   if (o.spills.length) take('spill', R.spill);
   off.sort((a, b) => b.points - a.points);
-  return { score: Math.max(0, 100 - off.reduce((s, x) => s + x.points, 0)), off };
+  return { score: Math.max(0, 100 - off.reduce((s, x) => s + x.points, 0)), off, storm: storm(o) };
 }
 

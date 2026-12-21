@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221105929';
-import { CONFIG } from './js/config.js?v=20261221105929';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221105929';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221105929';
-import { RIVER_LINE } from './js/river.js?v=20261221105929';
-import { airBetween } from './js/data.js?v=20261221105929';
-import { phasesBetween, lowLevel, rowability } from './js/rules.js?v=20261221105929';
-import { W, m1, when, distance } from './ui/words.js?v=20261221105929';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221105929';
-import { applyGlass } from './glass.js?v=20261221105929';
+import * as store from './js/store.js?v=20261221110304';
+import { CONFIG } from './js/config.js?v=20261221110304';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221110304';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221110304';
+import { RIVER_LINE } from './js/river.js?v=20261221110304';
+import { airBetween } from './js/data.js?v=20261221110304';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221110304';
+import { W, m1, when, distance } from './ui/words.js?v=20261221110304';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221110304';
+import { applyGlass } from './glass.js?v=20261221110304';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -60,6 +60,12 @@ function paintSky(o) {
   if (!m) { const kept = JSON.stringify({ css: r.style.cssText, ink: r.dataset.ink || '', sky: r.dataset.sky || '', bar }); if (kept !== lastSky) { lastSky = kept; try { localStorage.setItem('mtrc-sky', kept); } catch { /* private browsing */ } } }
 }
 let lastSky = '';
+
+// Rain falling behind the panels when the chosen hour has rain, heavier the harder it rains, and a downpour in a storm.
+function rain(o) {
+  const r = document.documentElement, level = storm(o) ? 'storm' : o.sky?.rain || '';
+  if (level) r.dataset.rain = level; else delete r.dataset.rain;
+}
 
 // ---------- time
 const BACK = 7, AHEAD = 14;          // days either side of today that the date and time rows reach
@@ -224,10 +230,11 @@ const pill = (text, kind = '') => `<span class="pill ${kind}">${esc(text)}</span
 function drawGlance(o) {
   const L = [];
   const add = (text, status, kind = '', open = -1) => L.push({ text, status, kind, open });
+  if (storm(o)) add(hourPassed(o) ? 'Storm. It was not safe to go out.' : 'Storm warning. Do not go out.', o.sky.thunder ? 'Thunder' : `Gusts ${Math.round(o.wind.gust)} mph`, 'red');
   if (o.tide.low) add(o.tide.low === 'veryLow' ? 'Extremely low tide.' : 'Low tide.', `${m1(o.tide.lowest.h)} m`, o.tide.low === 'veryLow' ? 'red' : 'amber');
   if (o.tide.atWoodOnReturn) add('The wood', 'At the wood on return', 'amber');
   if (o.wind?.whiteHorses) add('White horses', 'Likely', 'amber');
-  if (o.wind && o.wind.gust >= CONFIG.wind.gustFresh) add(hourPassed(o) ? 'There were strong gusts.' : 'Strong gusts are expected.', `${Math.round(o.wind.gust)} mph`, o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : 'amber');
+  if (o.wind && o.wind.gust >= CONFIG.wind.gustFresh && o.wind.gust < CONFIG.wind.gustSevere) add(hourPassed(o) ? 'There were strong gusts.' : 'Strong gusts are expected.', `${Math.round(o.wind.gust)} mph`, o.wind.gust >= CONFIG.wind.gustStrong ? 'red' : 'amber');
   if (o.tide.belowWood) { const c = o.tide.woodCross[0]; add('Water is below the wood.', c ? `${c.dir === 'falling' ? 'From' : 'Until'} ${hhmm(c.t)}` : ''); }
   if (o.light.lightsNeeded) add('Lights are needed for night rowing.', '', '', act(() => openWindow({ title: W.nightTitle, body: para(W.night) })));
   if (o.sky?.fog) add('Visibility', `Reduced · ${visText(o.sky.visibility)}`, 'amber');
@@ -540,13 +547,17 @@ function spillWindow(items, o) {
 // ---------- Rowability: the chosen hour's score, then the day as a bar every 10 minutes, each the score of an hour's row starting there
 const ROW_WORD = { wind: 'wind', gust: 'gusts', waves: 'waves', cold: 'cold', againstTide: 'wind against the tide', whiteHorses: 'white horses',
   low: 'low tide', veryLow: 'extremely low tide', belowWood: 'water below the wood', mist: 'mist', fog: 'fog', dense: 'dense fog',
-  thunder: 'thunder', rain: 'rain', dark: 'darkness', spill: 'a sewage spill' };
+  thunder: 'thunder', storm: 'storm-force gusts', rain: 'rain', dark: 'darkness', dusk: 'darkness for part of the hour', spill: 'a sewage spill' };
+// the biggest few reasons, in words; darkness is always among them when it counts at all
+const why = (r, n) => { const top = r.off.slice(0, n), d = r.off.find((x) => x.key === 'dark' || x.key === 'dusk'); if (d && !top.includes(d)) top[n - 1] = d; return andList(top.map((x) => ROW_WORD[x.key])); };
+// a word for a score: a storm is dangerous whatever the number
+const rating = (r) => (r.storm ? 'Dangerous' : r.score >= 85 ? 'Excellent' : r.score >= 70 ? 'Good' : r.score >= 55 ? 'Acceptable' : r.score >= 40 ? 'Fair' : 'Poor');
 // red at 0, amber at 50, green at 100
 const rowColour = (n) => { const [a, b, t] = n < 50 ? ['#ff6b5e', '#ffc04d', n / 50] : ['#ffc04d', '#4fd18b', (n - 50) / 50]; return mix(a, b, t); };
 // what lowered a score, in words only: the weights themselves are not given
 const andList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
 const rowExplain = (r, label) => !r ? `${label}: no forecast for this time.`
-  : `${label}: ${r.score} out of 100. ${r.off.length ? `Lowered mostly by ${andList(r.off.slice(0, 3).map((x) => ROW_WORD[x.key]))}.` : 'Nothing is holding it back.'}`;
+  : `${label}: ${rating(r)} conditions for rowing${r.storm ? '. Do not go out' : ''}. ${r.score} out of 100. ${r.off.length ? `Lowered mostly by ${why(r, 3)}.` : 'Nothing is holding it back.'}`;
 let rowCache = { key: '', list: [] }, rowShown = null;
 function rowSlots(o, step) {                                      // every slot of the chosen day, each an hour's row starting there
   const st = store.getState(), d0 = dayStart(o.start), key = `${d0}|${step}|${st.updated.wx}|${st.updated.overflows}|${st.updated.gauges}|${Math.floor(Date.now() / (10 * MIN))}`;
@@ -562,7 +573,7 @@ function drawRowability(o) {
   el.hidden = false;
   const r = rowability(o), step = 10, slots = rowSlots(o, step), inHour = (t) => t >= o.start && t < o.start + HOUR;
   const head = r ? `<button class="rowscore" type="button" data-explain="${esc(rowExplain(r, 'This hour'))}"><span class="big">${r.score}</span><span class="of">/100</span></button>
-      <p class="say">${r.off.length ? `Lowered mostly by ${andList(r.off.slice(0, 2).map((x) => ROW_WORD[x.key]))}.` : 'Nothing is holding it back.'}</p>` : `<p class="say">${noWx(store.getState())}</p>`;
+      <p class="say">${r.storm ? `${pill(hourPassed(o) ? 'Storm. It was not safe to go out.' : 'Storm. Do not go out.', 'red')}` : r.off.length ? `Lowered mostly by ${why(r, 2)}.` : 'Nothing is holding it back.'}</p>` : `<p class="say">${noWx(store.getState())}</p>`;
   const cells = slots.map(({ t, r: s }) => {
     const tip = esc(rowExplain(s, hhmm(t))), sel = inHour(t) ? ' sel' : '';
     const hourMark = parts(t).mm === 0 ? `<em>${hhmm(t).slice(0, 2)}</em>` : '<em></em>';
@@ -766,7 +777,7 @@ function draw() {
   if (follow) start = roundTo(Date.now(), 30);                 // the default time sits on the nearest half-hour
   actions = [];
   const o = store.outing(start);
-  paintSky(o); drawWhen(o); drawGlance(o); drawBoats(o); drawRowability(o); drawChart(o, st); drawHourly(o); drawPanels(o, st);
+  paintSky(o); rain(o); drawWhen(o); drawGlance(o); drawBoats(o); drawRowability(o); drawChart(o, st); drawHourly(o); drawPanels(o, st);
   setTimeout(applyGlass, 0);
 }
 

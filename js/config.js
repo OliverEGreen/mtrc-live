@@ -76,9 +76,12 @@ export const CONFIG = {
     cold: [2, -4, 10],        // feels like, °C: from 2° down to −4°
     againstTide: 10, whiteHorses: 15,
     low: 25, veryLow: 60, belowWood: 5,
-    mist: 5, fog: 25, dense: 50, thunder: 60,
+    mist: 5, fog: 25, dense: 50,
+    storm: 100,             // gusts at or above wind.gustSevere, or thunder: a storm, never rowable
     rain: { drizzle: 3, light: 6, moderate: 12, heavy: 20 },
-    dark: 15, spill: 20,
+    dark: 61,               // the whole hour in the dark: never better than Poor (below 40)
+    dusk: 15,               // the sun rises or sets during the hour: lights needed for part of it
+    spill: 20,
   },
 
   waves: {                // for the wave height estimate (not a measurement)

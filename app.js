@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221125054';
-import { CONFIG } from './js/config.js?v=20261221125054';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221125054';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221125054';
-import { RIVER_LINE } from './js/river.js?v=20261221125054';
-import { airBetween } from './js/data.js?v=20261221125054';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221125054';
-import { W, m1, when, distance } from './ui/words.js?v=20261221125054';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221125054';
-import { applyGlass } from './glass.js?v=20261221125054';
+import * as store from './js/store.js?v=20261221125756';
+import { CONFIG } from './js/config.js?v=20261221125756';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221125756';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221125756';
+import { RIVER_LINE } from './js/river.js?v=20261221125756';
+import { airBetween } from './js/data.js?v=20261221125756';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221125756';
+import { W, m1, when, distance } from './ui/words.js?v=20261221125756';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221125756';
+import { applyGlass } from './glass.js?v=20261221125756';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -653,7 +653,7 @@ function drawPanels(o, st) {
   else if (pl.lv === 0) { const rest = airBetween(st.air, o.start, addDays(dayStart(o.start), 1) - 1); if (rest && pollenLevel(rest).lv === 0) pollenSay = 'Low for the rest of the day.'; }
   const pollenBar = pl.lv < 0 ? '' : `<div class="uvbar pollen"><i style="left:${((pl.lv + 0.5) / 4 * 100).toFixed(1)}%"></i></div>`;
   const wv = o.wind?.waves, cm = wv ? Math.round(wv.height * 100) : null;
-  const waveSay = cm == null ? '' : o.wind.whiteHorses ? (hourPassed(o) ? 'There were likely white horses.' : 'White horses expected.') : `The water is ${cm < 1 ? 'flat' : cm < 2 ? 'very still' : cm < 3 ? 'still' : cm < 6 ? 'slightly choppy' : cm < 10 ? 'choppy' : cm < 14 ? 'very choppy' : cm < 20 ? 'rough' : 'very rough'}.`;
+  const waveSay = cm == null ? '' : o.wind.whiteHorses ? (hourPassed(o) ? 'There were likely white horses.' : 'White horses expected.') : (cm < 2 ? 'The water is flat.' : cm < 5 ? 'The water is rippled.' : cm < 10 ? 'There is a slight chop.' : cm < 20 ? 'The water is choppy.' : cm < 30 ? 'The water is rough.' : 'The water is very rough.');   // bands agreed 21 Dec 2026
   const vis = o.sky?.visibility, visSay = vis == null ? '' : `Visibility is ${vis < 1000 ? 'very poor' : vis < 4000 ? 'poor' : vis < 10000 ? 'moderate' : vis < 20000 ? 'good' : vis < 40000 ? 'very good' : 'excellent'}.`;   // the Met Office's visibility bands
   const dR = o.sky ? Math.round(o.sky.feels) - Math.round(o.sky.feelsTemp) : 0, fr = Math.min(1, Math.abs(dR) / 8);
   const feelsSay = dR < 0 ? (o.wind && o.wind.sustained >= 8 ? 'Wind is making it feel colder.' : 'It feels colder than the actual temperature.') : dR > 0 ? 'It feels warmer than the actual temperature.' : 'Similar to the actual temperature.';

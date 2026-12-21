@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221131406';
-import { CONFIG } from './js/config.js?v=20261221131406';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221131406';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221131406';
-import { RIVER_LINE } from './js/river.js?v=20261221131406';
-import { airBetween } from './js/data.js?v=20261221131406';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221131406';
-import { W, m1, when, distance } from './ui/words.js?v=20261221131406';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221131406';
-import { applyGlass } from './glass.js?v=20261221131406';
+import * as store from './js/store.js?v=20261221132233';
+import { CONFIG } from './js/config.js?v=20261221132233';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221132233';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221132233';
+import { RIVER_LINE } from './js/river.js?v=20261221132233';
+import { airBetween } from './js/data.js?v=20261221132233';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221132233';
+import { W, m1, when, distance } from './ui/words.js?v=20261221132233';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221132233';
+import { applyGlass } from './glass.js?v=20261221132233';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -83,26 +83,69 @@ const SKY = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy', 45
 // a tap on a day or an hour chooses it.
 const ROWS = {
   days: { list: [], sel: 0, key: (v) => `data-day="${v}"`, label: (v) => { const s = shortDay(v + 12 * HOUR); return `<small>${v === dayStart(Date.now()) ? W.today : s.wd}</small><b>${s.d}</b>`; }, cls: 'day' },
-  hours: { list: [], sel: 0, nowT: 0, key: (v) => `data-t="${v}"`, label: (v) => (v === ROWS.hours.nowT ? W.now : String(parts(v).hh).padStart(2, '0')), cls: 'hour' },
+  hours: { win: 72, list: [], sel: 0, nowT: 0, key: (v) => `data-t="${v}"`, label: (v) => (v === ROWS.hours.nowT ? W.now : String(parts(v).hh).padStart(2, '0')), cls: 'hour' },
 };
+// Puts new markup into a container, replacing only the children whose markup changed since the last time. A panel whose figures
+// are the same is left as it is, so its animations run on unbroken and nothing is laid out again for it.
+function patch(el, html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  if (!t.content) { el.innerHTML = html; return; }            // no template support: the whole container is redrawn, as before
+  const fresh = [...t.content.children], parts = fresh.map((n) => n.outerHTML), prev = el._parts;
+  if (prev && prev.length === parts.length && el.children.length === parts.length) parts.forEach((p, i) => { if (p !== prev[i]) el.children[i].replaceWith(fresh[i]); });
+  else el.replaceChildren(...fresh);
+  el._parts = parts;
+}
 const itemAt = (row, i) => row.querySelector(`[data-i="${i}"]`);
 function centre(row, el) { if (!el) return; const a = el.getBoundingClientRect(), b = row.getBoundingClientRect(); row._auto = performance.now(); row.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2); }
 const chosenIn = (row) => { const b = row.getBoundingClientRect(), mid = b.left + b.width / 2; let best = null, gap = Infinity; for (const el of row.querySelectorAll('[aria-pressed="true"]')) { const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; best = el; } } return best; };
 const middle = (row) => { const b = row.getBoundingClientRect(), mid = b.left + b.width / 2; let best = null, gap = Infinity; for (const el of row.children) { if (el.dataset.i == null) continue; const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < gap) { gap = d; best = el; } } return best; };
+// The hour row holds over 500 hours, so only those within three days either side of where it is looking (its focus) are built;
+// the rest are blank stand-ins of exactly the same width, so the row scrolls and measures as if all were there, and the window
+// can be moved at any time without the row shifting. The day row (22 days) is built whole.
+function pitchOf(id) {
+  const row = $(id);
+  if (!row._pitch) {
+    const p = document.createElement('button'); p.className = ROWS[id].cls; p.textContent = '00'; p.style.visibility = 'hidden';
+    row.append(p);
+    const w = p.getBoundingClientRect().width, gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+    p.remove();
+    if (w) row._pitch = { w, gap };
+  }
+  return row._pitch || { w: 46, gap: 2 };
+}
 function renderRow(id) {
-  const R = ROWS[id], row = $(id), n = R.list.length, sig = `${R.list[0]}|${n}|${R.sel}|${R.nowT ?? ''}|${dayStart(Date.now())}`;
+  const R = ROWS[id], row = $(id), n = R.list.length;
+  let lo = 0, hi = n;
+  if (R.win) { const f = Math.min(n - 1, Math.max(0, row._focus ?? R.sel)); lo = Math.max(0, f - R.win); hi = Math.min(n, f + R.win + 1); }
+  const sig = `${R.list[0]}|${n}|${R.sel}|${R.nowT ?? ''}|${dayStart(Date.now())}|${lo}|${hi}`;
   if (row._sig === sig) return false;                          // nothing to redraw, so a finger on the row is not disturbed
-  let html = '';
-  for (let i = 0; i < n; i++) { const v = R.list[i]; html += `<button class="${R.cls}" type="button" data-i="${i}" ${R.key(v)} aria-pressed="${i === R.sel}">${R.label(v)}</button>`; }
-  row.innerHTML = html; row._sig = sig;
+  const { w, gap } = R.win ? pitchOf(id) : { w: 0, gap: 0 }, pad = (k) => (k ? `<i class="pad" aria-hidden="true" style="flex:0 0 ${(k * (w + gap) - gap).toFixed(2)}px"></i>` : '');
+  let html = pad(lo);
+  for (let i = lo; i < hi; i++) { const v = R.list[i]; html += `<button class="${R.cls}" type="button" data-i="${i}" ${R.key(v)} aria-pressed="${i === R.sel}">${R.label(v)}</button>`; }
+  row.innerHTML = html + pad(n - hi); row._sig = sig;
   return true;
+}
+// Which item is in the middle of the row, worked out from where it is scrolled, whether or not that item is built.
+function middleIndex(id) {
+  const R = ROWS[id], row = $(id), first = row.querySelector('[data-i]');
+  if (!first) return R.sel;
+  const { w, gap } = pitchOf(id), x0 = first.offsetLeft - (+first.dataset.i) * (w + gap);
+  return Math.min(R.list.length - 1, Math.max(0, Math.round((row.scrollLeft + row.clientWidth / 2 - x0 - w / 2) / (w + gap))));
+}
+// Moves the hour row's window when what is in view comes near either edge of it.
+function refocus(id) {
+  const R = ROWS[id], row = $(id);
+  if (!R.win || row._finish) return;
+  const m = middleIndex(id), f = row._focus ?? R.sel;
+  if (Math.abs(m - f) > R.win / 2) { const at = row.scrollLeft; row._focus = m; if (renderRow(id)) row.scrollLeft = at; }
 }
 // Which way the choice lies when it has been turned out of view: lights the scroll button on that side.
 function mark(id) {
   const R = ROWS[id], row = $(id), el = chosenIn(row), b = row.getBoundingClientRect();
   let side = 0;
   if (el) { const r = el.getBoundingClientRect(), c = r.left + r.width / 2; side = c < b.left ? -1 : c > b.right ? 1 : 0; }
-  else side = R.sel > (+middle(row)?.dataset.i || 0) ? 1 : -1;
+  else side = R.sel > middleIndex(id) ? 1 : -1;
   for (const btn of document.querySelectorAll(`.nav[data-row="${id}"]`)) btn.classList.toggle('away', +btn.dataset.dir === side);
 }
 // A tap turns the row until the item is in the middle; `done` runs when it gets there. Frames are timed by the screen
@@ -187,7 +230,7 @@ function drawWhen(o) {
         continue;
       }
     }
-    if (moved) row._chosen = chosen;                            // a new choice: it goes to the middle
+    if (moved) { row._chosen = chosen; row._focus = R.sel; }   // a new choice: it goes to the middle
     const at = row.scrollLeft;
     if (renderRow(id)) { if (moved) centre(row, itemAt(row, R.sel)); else row.scrollLeft = at; }
     else if (moved) centre(row, itemAt(row, R.sel));
@@ -268,10 +311,10 @@ function drawGlance(o) {
   if (stale(st, 'overflows') && st.updated.overflows) add('Sewage spills could not be refreshed.', lastRead(st, 'overflows'));
   const g = $('glance');
   g.hidden = !L.length;
-  g.innerHTML = `<h2 class="t">${W.glance}</h2>` + L.map((l) => {
+  patch(g, `<h2 class="t">${W.glance}</h2>` + L.map((l) => {
     const inner = `<span>${esc(l.text)}</span><span class="v">${l.status ? pill(l.status, l.kind) : ''}</span><i class="more${l.open >= 0 ? '' : ' none'}"></i>`;
     return l.open >= 0 ? `<button class="line opens" type="button" data-open="${l.open}">${inner}</button>` : `<div class="line">${inner}</div>`;
-  }).join('');
+  }).join(''));
 }
 
 // ---------- the tide graph for the chosen day
@@ -475,7 +518,7 @@ function drawBoats(o) {
   b.hidden = !o.boats;
   if (!o.boats) return;
   // Each boat's row opens a window that says why, in the figures the rule itself used.
-  b.innerHTML = `<h2 class="t">Boats</h2><div class="boatrow">` + Object.entries(o.boats).map(([cls, state]) => `<button class="boat" type="button" data-open="${act(() => boatWindow(o, cls, state))}">${boatIcon(cls)}<b>${cap(cls)}</b>${pill(STATE[state][1], STATE[state][0])}<i class="more"></i></button>`).join('') + `</div>`;
+  patch(b, `<h2 class="t">Boats</h2><div class="boatrow">` + Object.entries(o.boats).map(([cls, state]) => `<button class="boat" type="button" data-open="${act(() => boatWindow(o, cls, state))}">${boatIcon(cls)}<b>${cap(cls)}</b>${pill(STATE[state][1], STATE[state][0])}<i class="more"></i></button>`).join('') + `</div>`);
 }
 // The reasons a boat is at Caution or Not recommended, as one sentence: they come from the very tests that set the verdict.
 function boatWhy(o, cls) {
@@ -608,10 +651,10 @@ function drawRowability(o) {
     const hourMark = t === nowSlot ? `<em class="now">${W.now}</em>` : parts(t).mm === 0 ? `<em>${hhmm(t).slice(0, 2)}</em>` : '<em></em>';
     return `<button class="rb${sel}${parts(t).mm === 0 ? ' hr' : ''}" type="button" data-explain="${tip}"><i style="height:${s ? 4 + s.score * 0.6 : 2}px;background:${s ? rowColour(s.score) : 'var(--hover)'}"></i><small>${s ? s.score : '–'}</small>${hourMark}</button>`;
   }).join('');
-  $('rowhead').innerHTML = head;
+  patch($('rowhead'), head);
   const strip = $('rowstrip'), left = strip.scrollLeft;
   strip.className = `hscroll rowstrip bars-row${nowSlot != null ? ' hasnow' : ''}`;   // with Now on the strip, the hour labels stay plain
-  strip.innerHTML = cells;
+  patch(strip, cells);
   // Centred on Now while following the present (moving along as the minutes pass), otherwise on the chosen hour; between those moments
   // the strip stays where it was scrolled.
   const key = follow ? `now ${nowSlot}` : `at ${o.start}`;
@@ -708,9 +751,9 @@ function drawPanels(o, st) {
     const daysLeft = Math.floor((store.forecastEnd() - o.end) / (24 * HOUR));
     rainSay = hourPassed(o) ? '' : next ? `Next expected ${dayStart(next.t) === d0 ? 'at' : next.t - d0 < 7 * 24 * HOUR ? s.wd : `${s.wd} ${s.d} ${s.mon}`} ${hhmm(floorTo(next.t, 60))}.` : daysLeft >= 1 ? `None expected in the next ${daysLeft === 1 ? 'day' : `${daysLeft} days`}.` : '';
   }
-  $('pattern-slot').innerHTML =
-    `<button class="tile card wide" id="pattern" type="button"><h2 class="t">${W.pattern}</h2><span class="pattern"><span class="name"><b>${esc(W.patterns[first])}</b>${ph[1] ? `<span class="turns">${ph.slice(1).map((p) => pill(turnSay(p), 'amber')).join('')}</span>` : `<small>${esc(W.patternNotes[first])}</small>`}</span><i class="more"></i></span></button>`;
-  $('panels').innerHTML =
+  patch($('pattern-slot'),
+    `<button class="tile card wide" id="pattern" type="button"><h2 class="t">${W.pattern}</h2><span class="pattern"><span class="name"><b>${esc(W.patterns[first])}</b>${ph[1] ? `<span class="turns">${ph.slice(1).map((p) => pill(turnSay(p), 'amber')).join('')}</span>` : `<small>${esc(W.patternNotes[first])}</small>`}</span><i class="more"></i></span></button>`);
+  patch($('panels'),
     `<section class="tile card windt"><h2 class="t">${W.wind}</h2><div class="windpair">${rose(o)}${RIVER}</div>${o.wind ? `<p class="fact">${windSay}</p>${o.wind.vsTide === 'against' ? `<p class="fact">${pill('The wind is moving against the tide.', 'amber')}</p>` : o.wind.vsTide === 'with' ? `<p class="say">The wind is moving with the tide.</p>` : ''}` : `<p class="say">${noWx(st)}</p>`}</section>` +
     tile('Waves', cm == null ? '' : big(`${cm} cm`) + seaLine(cm), cm == null ? none : waveSay) +
     tile('Feels like', o.sky ? big(`${Math.round(o.sky.feels)}°`) + feelsBar : '', o.sky ? feelsSay : none) +
@@ -720,8 +763,8 @@ function drawPanels(o, st) {
     tile('Rain', o.sky ? big(`${!o.sky.rain ? '0' : o.sky.rainMm < 0.05 ? '<0.1' : o.sky.rainMm.toFixed(1)} mm`) : '', !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay) +
     tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
     (o.spills.length || o.spillsAway.length ? `<button class="tile card presses" type="button" data-open="${act(() => spillWindow([...o.spills, ...o.spillsAway], o))}"><h2 class="t">Sewage spills</h2>${sewFig}<p class="say">${sewSay}</p></button>` : tile('Sewage spills', sewFig, sewSay)) +   // pressable for the same window as its row in Conditions at a glance; the chevron is on that row only
-    tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : down('events') ? '' : big('None'), todays.length ? todays.map(evTime).join('<br>') : nextEv ? evDate(nextEv) : down('events')) ;
-  $('moon').innerHTML = `<h2 class="t">Moon and tides</h2>${cycle(o, st)}`;
+    tile('River events', todays.length ? todays.map((e) => `<p class="word top">${esc(e.title)}</p>`).join('') : nextEv ? `<p class="word top">${esc(nextEv.title)}</p>` : down('events') ? '' : big('None'), todays.length ? todays.map(evTime).join('<br>') : nextEv ? evDate(nextEv) : down('events')));
+  patch($('moon'), `<h2 class="t">Moon and tides</h2>${cycle(o, st)}`);
   $('pattern').onclick = () => {
     // Oliver's own sheet for the pattern in force at the start of the chosen hour, whole and as supplied: never cropped
     const img = new Image();
@@ -866,6 +909,14 @@ function openContact() {
   openWindow({ title: 'Contact author', body: f, send: { label: 'Send', form: f.id }, onOpen: (parts) => { ui = parts; showBusy(); f.check(); } });
 }
 
+// The waves and the compass needle move only while they are on the screen: off it they are paused, to spare the phone.
+const sight = 'IntersectionObserver' in window ? new IntersectionObserver((list) => { for (const e of list) e.target.classList.toggle('paused', !e.isIntersecting); }) : null;
+function watchMotion() {
+  if (!sight) return;
+  sight.disconnect();
+  for (const el of document.querySelectorAll('#app .seabox, #app .rose')) sight.observe(el);
+}
+
 // ---------- everything
 function draw() {
   const st = store.getState();
@@ -876,6 +927,7 @@ function draw() {
   const o = store.outing(start);
   paintSky(o); rain(o); drawWhen(o); drawGlance(o); drawBoats(o); drawRowability(o); drawChart(o, st); drawHourly(o); drawPanels(o, st);
   setTimeout(applyGlass, 0);
+  watchMotion();
 }
 
 $('app').innerHTML = `
@@ -921,7 +973,7 @@ for (const b of document.querySelectorAll('.nav')) b.onclick = () => {
   if (b.classList.contains('away')) {
     const el = chosenIn(row);
     if (el) glide(row, el, () => settle(id));
-    else { renderRow(id); centre(row, itemAt(row, ROWS[id].sel)); mark(id); }
+    else { row._focus = ROWS[id].sel; renderRow(id); centre(row, itemAt(row, ROWS[id].sel)); mark(id); }
     return;
   }
   let el = middle(row);
@@ -964,15 +1016,17 @@ function mouseScroll(el, wheel) {
     el.scrollLeft = next; e.preventDefault();
   }, { passive: false });
 }
-// After a row has been turned: redraw its window around whatever is now in the middle once it has gone far from
-// the anchor (so there is never an end to reach), and light the scroll button if the choice is out of view.
+// After a row has been turned: move the hour row's window if need be, and light the scroll button if the choice is out of view.
 function settle(id) {
+  refocus(id);
   mark(id);
 }
 function carousel(id) {
   const row = $(id);
   let timer = 0;
+  let busy = false;
   row.addEventListener('scroll', () => {
+    if (ROWS[id].win && !busy) { busy = true; requestAnimationFrame(() => { busy = false; refocus(id); }); }   // keep built hours under the eye while it is turned
     clearTimeout(timer);
     timer = setTimeout(() => { if (!row._drag) settle(id); }, 140);
   }, { passive: true });
@@ -1009,6 +1063,7 @@ function queueDraw() {
 store.subscribe(queueDraw);
 // The page is drawn out of sight behind an outline of itself (index.html) and shown whole once the first feeds have
 // all arrived or failed, so nothing jumps as they come in one by one. After 6 seconds it is shown with whatever has arrived.
+// A return visit within 12 hours is shown at once, from the data kept on the device (store.js).
 let revealed = false;
 function reveal() {
   if (revealed) return;
@@ -1017,5 +1072,6 @@ function reveal() {
   setTimeout(() => $('skel')?.remove?.(), 400);
 }
 store.start().then(reveal, reveal);
+if (store.fromKept()) reveal();   // the last data read is on the device: the page is shown from it at once, and updated as fresh data comes
 setTimeout(reveal, 6000);
 setInterval(() => { if (follow && !document.hidden) queueDraw(); }, 30000);

@@ -827,4 +827,6 @@ html.ready #skel { opacity: 0; }
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--edge-fade), #000 calc(100% - var(--edge-fade)), transparent);
   mask-image: linear-gradient(90deg, transparent, #000 var(--edge-fade), #000 calc(100% - var(--edge-fade)), transparent);
 }
-
+/* off the screen, the waves and the compass needle stand still (app.js) */
+.paused, .paused * { animation-play-state: paused !important; }
+.hours .pad { display: block; height: 1px; }   /* stand-ins for hours not built (app.js) */

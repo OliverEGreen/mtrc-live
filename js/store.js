@@ -1,11 +1,11 @@
 // One place that loads the data, keeps it fresh and hands it to whatever draws the screen.
 // The screen code only needs: start(), subscribe(fn), getState(), outing(startMs) and the series helpers.
-import { CONFIG } from './config.js?v=20261221131406';
-import { buildTide, estimateLive, withLive } from './tide.js?v=20261221131406';
-import { fetchWeather, fetchGauge, fetchOverflows, fetchEvents, fetchAir, weatherAt, weatherEnd } from './data.js?v=20261221131406';
-import { assess } from './rules.js?v=20261221131406';
-import { DAY, MIN, dayStart, addDays } from './time.js?v=20261221131406';
-import { fetchHolidays, dayNotes } from './dates.js?v=20261221131406';
+import { CONFIG } from './config.js?v=20261221132233';
+import { buildTide, estimateLive, withLive } from './tide.js?v=20261221132233';
+import { fetchWeather, fetchGauge, fetchOverflows, fetchEvents, fetchAir, weatherAt, weatherEnd } from './data.js?v=20261221132233';
+import { assess } from './rules.js?v=20261221132233';
+import { DAY, MIN, dayStart, addDays } from './time.js?v=20261221132233';
+import { fetchHolidays, dayNotes } from './dates.js?v=20261221132233';
 
 const listeners = new Set();
 const state = {
@@ -41,9 +41,27 @@ function rebuildTide() {
   state.tide = withLive(state.predicted, state.live);
 }
 
+// The last data read is kept on the device, so a return visit within 12 hours shows the page at once from it, marked with when
+// it was read, while fresh data is fetched. Nothing leaves the device.
+const KEEP = 'mtrc-data-v1', KEEP_FOR = 12 * 3600000;
+function keep() {
+  try { localStorage.setItem(KEEP, JSON.stringify({ updated: state.updated, wx: state.wx, air: state.air, overflows: state.overflows, events: state.events, gauges: state.gauges, holidays: state.holidays })); } catch { /* private browsing, or full */ }
+}
+let restored = false;
+function restore() {
+  try {
+    const k = JSON.parse(localStorage.getItem(KEEP) || 'null');
+    if (!k || !k.wx || !(Date.now() - (k.updated?.wx || 0) < KEEP_FOR)) return;
+    for (const f of ['wx', 'air', 'overflows', 'events', 'gauges', 'holidays']) if (k[f] != null) state[f] = k[f];
+    for (const [f, t] of Object.entries(k.updated || {})) if (Date.now() - t < KEEP_FOR) state.updated[f] = t;
+    restored = true;
+  } catch { /* a damaged copy is simply not used */ }
+}
+export const fromKept = () => restored;
+
 // Each feed is loaded on its own and the screen is told as soon as it arrives, so a slow feed never holds the others back.
 async function load(key, fn, after) {
-  try { await fn(); state.updated[key] = Date.now(); state.failed[key] = false; } catch { state.failed[key] = true; }
+  try { await fn(); state.updated[key] = Date.now(); state.failed[key] = false; keep(); } catch { state.failed[key] = true; }
   if (after) after();
   emit();
 }
@@ -72,10 +90,11 @@ export async function refresh() {
 
 let timer = null;
 export async function start() {
+  restore();
   rebuildTide();
   emit();
   await load('events', async () => { state.events = await fetchEvents(); });
-  fetchHolidays().then((h) => { state.holidays = h; emit(); }).catch(() => {});
+  fetchHolidays().then((h) => { state.holidays = h; keep(); emit(); }).catch(() => {});
   await refresh();
   clearInterval(timer);
   timer = setInterval(() => { if (!document.hidden) refresh(); }, CONFIG.live.refreshMs);

@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221111539';
-import { CONFIG } from './js/config.js?v=20261221111539';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221111539';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221111539';
-import { RIVER_LINE } from './js/river.js?v=20261221111539';
-import { airBetween } from './js/data.js?v=20261221111539';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221111539';
-import { W, m1, when, distance } from './ui/words.js?v=20261221111539';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221111539';
-import { applyGlass } from './glass.js?v=20261221111539';
+import * as store from './js/store.js?v=20261221111706';
+import { CONFIG } from './js/config.js?v=20261221111706';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221111706';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221111706';
+import { RIVER_LINE } from './js/river.js?v=20261221111706';
+import { airBetween } from './js/data.js?v=20261221111706';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221111706';
+import { W, m1, when, distance } from './ui/words.js?v=20261221111706';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221111706';
+import { applyGlass } from './glass.js?v=20261221111706';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -575,13 +575,13 @@ function rowSlots(o, step) {                                      // every slot 
 function drawRowability(o) {
   const el = $('rowability');
   el.hidden = false;
-  const r = rowability(o), step = 10, slots = rowSlots(o, step), inHour = (t) => t >= o.start && t < o.start + HOUR;
+  const r = rowability(o), step = 10, slots = rowSlots(o, step), h0 = floorTo(o.start, 60), inHour = (t) => t >= h0 && t < h0 + HOUR;   // the clock hour the chosen time falls in, so the picked-out bars line up with the hour groups
   const head = r ? `<button class="rowscore" type="button" data-explain="${esc(rowExplain(r, 'This hour'))}"><span class="big">${r.score}</span><span class="of">/100</span></button>
       <p class="say">${r.storm ? pill(hourPassed(o) ? 'Dangerous. It was not safe to go out.' : 'Dangerous. Do not go out.', 'red') : `<b class="rate">${rating(r)}.</b> ${r.off.length ? `Lowered mostly by ${why(r, 2)}.` : 'Nothing is holding it back.'}`}</p>` : `<p class="say">${noWx(store.getState())}</p>`;
   const cells = slots.map(({ t, r: s }) => {
     const tip = esc(rowExplain(s, hhmm(t))), sel = inHour(t) ? ' sel' : '';
-    // the hours are labelled at their first bar; when the chosen hour is now (which can start on the half-hour), its first bar says Now instead
-    const hourMark = follow && t === slots.find((x) => inHour(x.t))?.t ? `<em>${W.now}</em>` : parts(t).mm === 0 && !(follow && inHour(t)) ? `<em>${hhmm(t).slice(0, 2)}</em>` : '<em></em>';
+    // each hour labelled under its first bar; the hour that holds now says Now
+    const hourMark = parts(t).mm === 0 ? `<em>${follow && t === h0 ? W.now : hhmm(t).slice(0, 2)}</em>` : '<em></em>';
     return `<button class="rb${sel}${parts(t).mm === 0 ? ' hr' : ''}" type="button" data-explain="${tip}"><i style="height:${s ? 4 + s.score * 0.6 : 2}px;background:${s ? rowColour(s.score) : 'var(--hover)'}"></i><small>${s ? s.score : '–'}</small>${hourMark}</button>`;
   }).join('');
   $('rowhead').innerHTML = head;

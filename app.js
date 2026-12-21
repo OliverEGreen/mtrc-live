@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221105045';
-import { CONFIG } from './js/config.js?v=20261221105045';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221105045';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221105045';
-import { RIVER_LINE } from './js/river.js?v=20261221105045';
-import { airBetween } from './js/data.js?v=20261221105045';
-import { phasesBetween, lowLevel } from './js/rules.js?v=20261221105045';
-import { W, m1, when, distance } from './ui/words.js?v=20261221105045';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221105045';
-import { applyGlass } from './glass.js?v=20261221105045';
+import * as store from './js/store.js?v=20261221105929';
+import { CONFIG } from './js/config.js?v=20261221105929';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221105929';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221105929';
+import { RIVER_LINE } from './js/river.js?v=20261221105929';
+import { airBetween } from './js/data.js?v=20261221105929';
+import { phasesBetween, lowLevel, rowability } from './js/rules.js?v=20261221105929';
+import { W, m1, when, distance } from './ui/words.js?v=20261221105929';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221105929';
+import { applyGlass } from './glass.js?v=20261221105929';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -537,6 +537,48 @@ function spillWindow(items, o) {
   const names = [...places.keys()];
   openWindow({ title: names.length === 1 ? `Sewage spill · ${cap(names[0].replace(/^the /, ''))}` : 'Sewage spills', body: d });
 }
+// ---------- Rowability: the chosen hour's score, then the day as a bar every 10 minutes, each the score of an hour's row starting there
+const ROW_WORD = { wind: 'wind', gust: 'gusts', waves: 'waves', cold: 'cold', againstTide: 'wind against the tide', whiteHorses: 'white horses',
+  low: 'low tide', veryLow: 'extremely low tide', belowWood: 'water below the wood', mist: 'mist', fog: 'fog', dense: 'dense fog',
+  thunder: 'thunder', rain: 'rain', dark: 'darkness', spill: 'a sewage spill' };
+// red at 0, amber at 50, green at 100
+const rowColour = (n) => { const [a, b, t] = n < 50 ? ['#ff6b5e', '#ffc04d', n / 50] : ['#ffc04d', '#4fd18b', (n - 50) / 50]; return mix(a, b, t); };
+// what lowered a score, in words only: the weights themselves are not given
+const andList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
+const rowExplain = (r, label) => !r ? `${label}: no forecast for this time.`
+  : `${label}: ${r.score} out of 100. ${r.off.length ? `Lowered mostly by ${andList(r.off.slice(0, 3).map((x) => ROW_WORD[x.key]))}.` : 'Nothing is holding it back.'}`;
+let rowCache = { key: '', list: [] }, rowShown = null;
+function rowSlots(o, step) {                                      // every slot of the chosen day, each an hour's row starting there
+  const st = store.getState(), d0 = dayStart(o.start), key = `${d0}|${step}|${st.updated.wx}|${st.updated.overflows}|${st.updated.gauges}|${Math.floor(Date.now() / (10 * MIN))}`;
+  if (rowCache.key !== key) {
+    const list = [];
+    for (let t = d0; t < addDays(d0, 1); t += step * MIN) list.push({ t, r: rowability(store.outing(t)) });
+    rowCache = { key, list };
+  }
+  return rowCache.list;
+}
+function drawRowability(o) {
+  const el = $('rowability');
+  el.hidden = false;
+  const r = rowability(o), step = 10, slots = rowSlots(o, step), inHour = (t) => t >= o.start && t < o.start + HOUR;
+  const head = r ? `<button class="rowscore" type="button" data-explain="${esc(rowExplain(r, 'This hour'))}"><span class="big">${r.score}</span><span class="of">/100</span></button>
+      <p class="say">${r.off.length ? `Lowered mostly by ${andList(r.off.slice(0, 2).map((x) => ROW_WORD[x.key]))}.` : 'Nothing is holding it back.'}</p>` : `<p class="say">${noWx(store.getState())}</p>`;
+  const cells = slots.map(({ t, r: s }) => {
+    const tip = esc(rowExplain(s, hhmm(t))), sel = inHour(t) ? ' sel' : '';
+    const hourMark = parts(t).mm === 0 ? `<em>${hhmm(t).slice(0, 2)}</em>` : '<em></em>';
+    return `<button class="rb${sel}${parts(t).mm === 0 ? ' hr' : ''}" type="button" data-explain="${tip}"><i style="height:${s ? 4 + s.score * 0.6 : 2}px;background:${s ? rowColour(s.score) : 'var(--hover)'}"></i><small>${s ? s.score : '–'}</small>${hourMark}</button>`;
+  }).join('');
+  $('rowhead').innerHTML = head;
+  const strip = $('rowstrip'), left = strip.scrollLeft;
+  strip.className = 'hscroll rowstrip bars-row';
+  strip.innerHTML = cells;
+  if (rowShown !== o.start) {                                     // centre the chosen hour when it changes; otherwise leave the strip where it was scrolled
+    rowShown = o.start;
+    const sels = strip.querySelectorAll('.sel');
+    if (sels.length) { const a = sels[0].offsetLeft, b = sels[sels.length - 1].offsetLeft + sels[sels.length - 1].offsetWidth; strip.scrollLeft = (a + b) / 2 - strip.clientWidth / 2; }
+  } else strip.scrollLeft = left;
+}
+
 function seaLine(cm) {
   const VW = 170, VH = 36, mid = 18, A = Math.min(13, 1 + cm * 0.95), waves = cm < 3 ? 2 : cm < 10 ? 3.5 : 5.5, k = cm < 10 ? 0.12 : 0.3;
   let d = '';
@@ -724,7 +766,7 @@ function draw() {
   if (follow) start = roundTo(Date.now(), 30);                 // the default time sits on the nearest half-hour
   actions = [];
   const o = store.outing(start);
-  paintSky(o); drawWhen(o); drawGlance(o); drawBoats(o); drawChart(o, st); drawHourly(o); drawPanels(o, st);
+  paintSky(o); drawWhen(o); drawGlance(o); drawBoats(o); drawRowability(o); drawChart(o, st); drawHourly(o); drawPanels(o, st);
   setTimeout(applyGlass, 0);
 }
 
@@ -746,7 +788,7 @@ $('app').innerHTML = `
       <div class="hscroll" id="hourly"></div>
     </section>
   </div>
-  <div class="col"><section class="tile" id="boats" hidden></section><div class="grid" id="panels"></div></div>
+  <div class="col"><section class="tile" id="boats" hidden></section><section class="tile card wide" id="rowability" hidden><h2 class="t">Rowability</h2><div class="rowhead" id="rowhead"></div><div class="hscroll rowstrip" id="rowstrip"></div></section><div class="grid" id="panels"></div></div>
   </div>
   <footer class="about"><button class="footbtn" type="button" id="see-sources">See data sources</button><button class="footbtn" type="button" id="contact-author">Contact author</button></footer>`;
 
@@ -815,7 +857,7 @@ function carousel(id) {
     timer = setTimeout(() => { if (!row._drag) settle(id); }, 140);
   }, { passive: true });
 }
-mouseScroll($('hours'), true); mouseScroll($('days'), true); mouseScroll($('hourly'), false);
+mouseScroll($('hours'), true); mouseScroll($('days'), true); mouseScroll($('hourly'), false); mouseScroll($('rowstrip'), false);
 carousel('hours'); carousel('days');
 const chart = $('chart');
 chart.addEventListener('pointerdown', pin); chart.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons || e.pressure > 0) pin(e); });

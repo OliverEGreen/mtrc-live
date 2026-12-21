@@ -67,6 +67,20 @@ export const CONFIG = {
     quad:   { caution: { wind: 16, gust: 24, waves: 13 }, warning: { wind: 22, gust: 33, waves: 20 } },
   },
 
+  // Rowability: 100 less points for each condition, never below 0. PLACEHOLDER weights, set from the boats' limits:
+  // the club should set its own. [from, to, points]: nothing below "from", rising evenly to the full points at "to".
+  rowability: {
+    wind: [6, 20, 40],        // sustained mph
+    gust: [15, 32, 25],       // mph
+    waves: [3, 15, 25],       // cm
+    cold: [2, -4, 10],        // feels like, °C: from 2° down to −4°
+    againstTide: 10, whiteHorses: 15,
+    low: 25, veryLow: 60, belowWood: 5,
+    mist: 5, fog: 25, dense: 50, thunder: 60,
+    rain: { drizzle: 3, light: 6, moderate: 12, heavy: 20 },
+    dark: 15, spill: 20,
+  },
+
   waves: {                // for the wave height estimate (not a measurement)
     fetchAlong: 550,      // metres of effective open water when the wind blows along the reach (3 km long, 200 m wide)
     fetchAcross: 150,     // …and when it blows straight across the river

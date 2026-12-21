@@ -1,9 +1,9 @@
 // Turns tide, weather and light into the facts a rower needs for one outing.
 // No wording or presentation lives here: assess() returns numbers, times and plain codes.
-import { CONFIG } from './config.js?v=20261221105045';
-import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261221105045';
-import { weatherAt, airBetween } from './data.js?v=20261221105045';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261221105045';
+import { CONFIG } from './config.js?v=20261221105929';
+import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261221105929';
+import { weatherAt, airBetween } from './data.js?v=20261221105929';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261221105929';
 
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 export const compass = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
@@ -268,3 +268,26 @@ export function assess(start, ctx) {
 
   return { start, end, tide: tideOut, light, moon: { ...moon, name: moonName(moon.phase) }, wind, sky, uv, pollen, spills, spillsAway, events, live, boats, boatsWhy, ideal };
 }
+
+// How rowable an outing is, 0 to 100: 100 less points for each condition, weighted by CONFIG.rowability.
+// Returns null with no forecast; otherwise { score, off: [{ key, points }] }, the biggest loss first.
+export function rowability(o) {
+  if (!o || !o.wind || !o.sky) return null;
+  const R = CONFIG.rowability, off = [];
+  const ramp = ([a, b, pts], v) => pts * Math.max(0, Math.min(1, (v - a) / (b - a)));
+  const take = (key, points) => { if (points > 0.5) off.push({ key, points: Math.round(points) }); };
+  take('wind', ramp(R.wind, o.wind.sustainedMax));
+  take('gust', ramp(R.gust, o.wind.gust));
+  take('waves', ramp(R.waves, o.wind.waves.height * 100));
+  take('cold', ramp(R.cold, o.sky.feels));
+  if (o.wind.whiteHorses) take('whiteHorses', R.whiteHorses); else if (o.wind.againstTide) take('againstTide', R.againstTide);
+  if (o.tide.low) take(o.tide.low, R[o.tide.low]); else if (o.tide.belowWood) take('belowWood', R.belowWood);
+  if (o.sky.fog) take(o.sky.fog, R[o.sky.fog]);
+  if (o.sky.thunder) take('thunder', R.thunder);
+  if (o.sky.rain) take('rain', R.rain[o.sky.rain]);
+  if (o.light.lightsNeeded) take('dark', R.dark);
+  if (o.spills.length) take('spill', R.spill);
+  off.sort((a, b) => b.points - a.points);
+  return { score: Math.max(0, 100 - off.reduce((s, x) => s + x.points, 0)), off };
+}
+

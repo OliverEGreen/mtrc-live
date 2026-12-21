@@ -688,6 +688,24 @@ html.ready #skel { opacity: 0; }
 @keyframes sk { from { opacity: .45; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sk-days i, .sk-hours i, .sk span { animation: none; } #skel, #app { transition: none; } }
 .sk-glance { height: 84px; } .sk-tide { height: 178px; } .sk-pattern { height: 105px; } .sk-cond { height: 174px; } .sk-boats { height: 166px; }
-.sk-a { height: 249px; } .sk-b { height: 180px; } .sk-c { height: 211px; } .sk-d { height: 152px; } .sk-moon { height: 188px; grid-column: 1 / -1; }
+.sk-row { height: 212px; grid-column: 1 / -1; } .sk-a { height: 249px; } .sk-b { height: 180px; } .sk-c { height: 211px; } .sk-d { height: 152px; } .sk-moon { height: 188px; grid-column: 1 / -1; }
 .sk-glance span:nth-child(3), .sk-pattern span:nth-child(3) { display: none; }
 @media (min-width: 720px) { .sk-glance { height: 76px; } .sk-pattern { height: 86px; } }
+/* Rowability: the chosen hour's score, then the day as a strip to scroll, fading out at each side */
+.rowhead { display: flex; align-items: baseline; gap: 12px; padding: 2px 16px 0; }
+.rowscore { display: flex; align-items: baseline; flex: none; cursor: pointer; }
+.rowscore .big { padding: 0; }
+.rowscore .of { font-size: 16px; color: var(--ink-3); margin-left: 2px; }
+.rowhead .say { margin: 0; padding: 0; flex: 1; min-width: 0; }
+.rowstrip { display: flex; gap: 6px; padding: 10px 16px 14px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
+/* B: a bar every 10 minutes, its score in small grey text beneath; packed close, with a little more room between hours */
+.bars-row { gap: 1px; align-items: flex-end; }
+.rb { flex: none; display: grid; justify-items: center; align-content: end; width: 17px; }
+.rb.hr { margin-left: 6px; }
+.rb:first-child { margin-left: 0; }
+.rb i { display: block; width: 11px; border-radius: 5.5px; opacity: .55; }
+.rb.sel i { opacity: 1; }
+.rb small { margin-top: 5px; font-size: 10px; line-height: 13px; letter-spacing: -.03em; color: var(--ink-3); white-space: nowrap; }
+.rb.sel small { color: var(--ink-2); }
+.rb em { height: 14px; font-style: normal; font-size: 11px; line-height: 14px; color: var(--ink-2); }
+

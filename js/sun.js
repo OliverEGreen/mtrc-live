@@ -1,6 +1,6 @@
 // Sun and moon positions from standard low-precision astronomical formulas
 // (accurate to about a minute for rise/set times, which is plenty here).
-import { DAY, MIN, parts } from './time.js?v=20261221173823';
+import { DAY, MIN, parts } from './time.js?v=20261221180749';
 
 const RAD = Math.PI / 180;
 const OBLIQ = RAD * 23.4397;
@@ -54,8 +54,16 @@ export function dayLength(noonMs, lat) {
   return c <= -1 ? 86400 : c >= 1 ? 0 : (Math.acos(c) / Math.PI) * 86400;
 }
 
-// Sun events for the London day starting at dayStartMs.
+// Sun events for the London day starting at dayStartMs. They depend on nothing else, so each day's are worked out once and
+// kept: the page asks for them for every ten minutes it scores, and finding them takes some hundreds of sun positions.
+const sunKept = new Map();
 export function sunTimes(dayStartMs, lat, lon) {
+  const key = `${dayStartMs}|${lat}|${lon}`;
+  let s = sunKept.get(key);
+  if (!s) { if (sunKept.size > 400) sunKept.clear(); s = Object.freeze(sunFind(dayStartMs, lat, lon)); sunKept.set(key, s); }
+  return s;
+}
+function sunFind(dayStartMs, lat, lon) {
   const end = dayStartMs + DAY + 2 * 3600000;
   return {
     dawn: crossing(dayStartMs, end, lat, lon, -6, true),       // civil dawn

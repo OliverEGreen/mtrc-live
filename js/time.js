@@ -9,10 +9,24 @@ export const MIN = 60000;
 export const HOUR = 3600000;
 export const DAY = 86400000;
 
-export function parts(ms) {
+function slowParts(ms) {
   const p = {};
   for (const x of partsFmt.formatToParts(new Date(ms))) p[x.type] = x.value;
   return { y: +p.year, m: +p.month, d: +p.day, hh: +p.hour, mm: +p.minute, wd: p.weekday };
+}
+// The browser's date formatter is slow, and the page asks it for thousands of times on each redraw. London is a whole number
+// of hours ahead of UTC, changing only at 01:00 UTC on the clock-change days, so the gap is asked for once for each UTC hour
+// and kept; the date and time are then plain arithmetic, the same to the minute.
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], gaps = new Map();
+function gapAt(ms) {
+  const h = Math.floor(ms / HOUR);
+  let g = gaps.get(h);
+  if (g === undefined) { if (gaps.size > 20000) gaps.clear(); const p = slowParts(h * HOUR); g = Date.UTC(p.y, p.m - 1, p.d, p.hh, p.mm) - h * HOUR; gaps.set(h, g); }
+  return g;
+}
+export function parts(ms) {
+  const t = new Date(Math.floor(ms / MIN) * MIN + gapAt(ms));
+  return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate(), hh: t.getUTCHours(), mm: t.getUTCMinutes(), wd: WD[t.getUTCDay()] };
 }
 
 function offsetMs(ms) {

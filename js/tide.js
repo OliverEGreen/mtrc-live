@@ -10,9 +10,9 @@
 // 4. The realistic curve is stretched between the turning points to give a continuous level.
 // 5. Optionally a live correction from the Sheerness gauge shifts the curve to match what
 //    the water is actually doing today.
-import { makePredictor, astro } from './tide-engine.js?v=20261221173823';
-import { MODEL } from './tide-model.js?v=20261221173823';
-import { HOUR, MIN } from './time.js?v=20261221173823';
+import { makePredictor, astro } from './tide-engine.js?v=20261221180749';
+import { MODEL } from './tide-model.js?v=20261221180749';
+import { HOUR, MIN } from './time.js?v=20261221180749';
 
 const D2R = Math.PI / 180;
 const base = makePredictor(MODEL.base);
@@ -64,7 +64,15 @@ function makeCurve(knots, lift = null) {
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (knots[mid].t <= t) lo = mid; else hi = mid - 1; }
     return lo;
   }
+  // Heights are asked for again and again at the same moments (every outing scored looks at the same ten-minute marks), so each
+  // is kept once worked out. The curve is rebuilt whenever new data comes in, so nothing kept outlives the data it came from.
+  const kept = new Map();
   function height(t) {
+    let h = kept.get(t);
+    if (h === undefined) { if (kept.size > 60000) kept.clear(); h = heightAt(t); kept.set(t, h); }
+    return h;
+  }
+  function heightAt(t) {
     const i = seg(t), a = knots[i], b = knots[i + 1];
     const u = Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t)));
     const v = (base.height(a.tb + u * (b.tb - a.tb)) - a.hb) / (b.hb - a.hb);

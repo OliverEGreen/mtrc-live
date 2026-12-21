@@ -1,13 +1,13 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221173823';
-import { CONFIG } from './js/config.js?v=20261221173823';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221173823';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221173823';
-import { RIVER_LINE } from './js/river.js?v=20261221173823';
-import { airBetween } from './js/data.js?v=20261221173823';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221173823';
-import { W, m1, when, distance } from './ui/words.js?v=20261221173823';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221173823';
+import * as store from './js/store.js?v=20261221180749';
+import { CONFIG } from './js/config.js?v=20261221180749';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221180749';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221180749';
+import { RIVER_LINE } from './js/river.js?v=20261221180749';
+import { airBetween } from './js/data.js?v=20261221180749';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221180749';
+import { W, m1, when, distance } from './ui/words.js?v=20261221180749';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221180749';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -31,6 +31,10 @@ function vivid([r, g, b], k = 1.6) {
   const c = (x) => Math.round(Math.min(255, Math.max(0, x)));
   return [c((0.213 + 0.787 * k) * r + (0.715 - 0.715 * k) * g + (0.072 - 0.072 * k) * b), c((0.213 - 0.213 * k) * r + (0.715 + 0.285 * k) * g + (0.072 - 0.072 * k) * b), c((0.213 - 0.213 * k) * r + (0.715 - 0.715 * k) * g + (0.072 + 0.928 * k) * b)];
 }
+// The sky's colours and the rain are set on the page's root, so any write there makes the browser work out the style of every
+// element again (some 1,300), even when the value is the one already set. They are written only when they change.
+const setVar = (el, k, v) => { if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); };
+const setData = (el, k, v) => { if (v) { if (el.dataset[k] !== v) el.dataset[k] = v; } else if (k in el.dataset) delete el.dataset[k]; };
 function paintSky(o) {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(q.get('sky') || ''), mid = m ? londonTime(+m[1], +m[2], +m[3], +m[4], +m[5]) : Date.now();   // ?sky= is for checking the looks only
   const wNow = store.weatherSeries(mid, mid, 15)[0], alt = sunAltitude(mid, lat, lon), cloud = wNow ? wNow.cloud / 100 : 0.4;
@@ -42,31 +46,33 @@ function paintSky(o) {
   else if (light) pal = pal.map((c) => mix(c, '#7186ad', 0.18));
   else if (bright) pal = pal.map((c) => mix(c, '#06101f', 0.34));
   const r = document.documentElement;
-  if (light && bright) r.dataset.ink = 'dark'; else delete r.dataset.ink;
-  if (bright) r.dataset.sky = 'bright'; else if (low) r.dataset.sky = 'low'; else delete r.dataset.sky;
+  setData(r, 'ink', light && bright ? 'dark' : '');
+  setData(r, 'sky', bright ? 'bright' : low ? 'low' : '');
   const frac = (mid - dayStart(mid)) / (24 * HOUR);
   const glowAs = (rgb, a) => `rgba(${rgb.join(', ')}, ${a.toFixed(2)})`, warm = alt <= 4, glowRgb = warm ? [255, 176, 120] : [255, 246, 224], glowA = warm ? 0.26 * (1 - cloud * 0.5) : 0.24 * (1 - cloud * 0.7);
   const glow = alt <= -7 ? 'transparent' : glowAs(glowRgb, glowA);
-  r.style.setProperty('--sky-a', pal[0]); r.style.setProperty('--sky-b', pal[1]); r.style.setProperty('--sky-c', pal[2]);
-  ['a', 'b', 'c'].forEach((k, i) => r.style.setProperty(`--sky-${k}-s`, `rgb(${vivid(hex(pal[i])).join(', ')})`));   // the sky as it is painted
-  r.style.setProperty('--glow-s', alt <= -7 ? 'transparent' : glowAs(vivid(glowRgb), glowA));
+  setVar(r, '--sky-a', pal[0]); setVar(r, '--sky-b', pal[1]); setVar(r, '--sky-c', pal[2]);
+  ['a', 'b', 'c'].forEach((k, i) => setVar(r, `--sky-${k}-s`, `rgb(${vivid(hex(pal[i])).join(', ')})`));   // the sky as it is painted
+  setVar(r, '--glow-s', alt <= -7 ? 'transparent' : glowAs(vivid(glowRgb), glowA));
   const bar = mix(pal[0], pal[1], 0.5), meta = document.querySelector('meta[name="theme-color"]');
-  r.style.setProperty('--bar', bar); if (meta && meta.content !== bar) meta.content = bar;
-  const g = hex(mix(pal[0], light && bright ? '#ffffff' : '#081428', light && bright ? 0.55 : 0.35)); r.style.setProperty('--glass', `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${light && bright ? 0.62 : alt <= -7 ? 0.5 : 0.6})`);
-  if (alt <= -7 && !(light && bright)) r.style.setProperty('--glass', 'rgba(255, 255, 255, .09)');
-  r.style.setProperty('--glow', glow); r.style.setProperty('--glow-x', `${(8 + 84 * frac).toFixed(0)}%`); r.style.setProperty('--glow-y', `${Math.max(12, 66 - alt * 2.4).toFixed(0)}%`);
+  setVar(r, '--bar', bar); if (meta && meta.content !== bar) meta.content = bar;
+  const g = hex(mix(pal[0], light && bright ? '#ffffff' : '#081428', light && bright ? 0.55 : 0.35));
+  setVar(r, '--glass', alt <= -7 && !(light && bright) ? 'rgba(255, 255, 255, .09)' : `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${light && bright ? 0.62 : alt <= -7 ? 0.5 : 0.6})`);   // set once: writing it twice made every element's style be worked out again
+  setVar(r, '--glow', glow); setVar(r, '--glow-x', `${(8 + 84 * frac).toFixed(0)}%`); setVar(r, '--glow-y', `${Math.max(12, 66 - alt * 2.4).toFixed(0)}%`);
   // Kept for the next visit (index.html reads it before anything is drawn), so the page opens in these colours, not the stylesheet's night.
   if (!m) { const kept = JSON.stringify({ css: r.style.cssText, ink: r.dataset.ink || '', sky: r.dataset.sky || '', bar }); if (kept !== lastSky) { lastSky = kept; try { localStorage.setItem('mtrc-sky', kept); } catch { /* private browsing */ } } }
 }
 let lastSky = '';
 
 // Rain falling behind the panels when the chosen hour has rain, heavier the harder it rains, and a downpour in a storm.
+const rainLayers = document.querySelectorAll('.rain');
 function rain(o) {
   const r = document.documentElement, level = storm(o) ? 'storm' : o.sky?.rain || '';
-  if (level) r.dataset.rain = level; else delete r.dataset.rain;
+  setData(r, 'rain', level);
   // driven by the wind: leaning the way it blows across the screen (north up), more steeply the windier it is, up to 35°
   const w = o.wind, east = w ? -Math.sin(w.dir * Math.PI / 180) : 0, lean = w ? Math.min(35, Math.max(0, w.sustainedMax - 6) * 1.6) : 0;
-  r.style.setProperty('--tilt', `${(-east * lean).toFixed(1)}deg`);
+  const tilt = `${(-east * lean).toFixed(1)}deg`;
+  for (const el of rainLayers) setVar(el, '--tilt', tilt);   // on the rain alone: it changes with nearly every hour chosen, and set on the root it restyled the whole page
 }
 
 // ---------- time
@@ -119,10 +125,22 @@ function renderRow(id) {
   if (R.win) { const f = Math.min(n - 1, Math.max(0, row._focus ?? R.sel)); lo = Math.max(0, f - R.win); hi = Math.min(n, f + R.win + 1); }
   const sig = `${R.list[0]}|${n}|${R.sel}|${R.nowT ?? ''}|${dayStart(Date.now())}|${lo}|${hi}`;
   if (row._sig === sig) return false;                          // nothing to redraw, so a finger on the row is not disturbed
+  // The same items, with only the choice or the Now label moved: those few are changed where they are, not rebuilt.
+  const base = `${R.list[0]}|${n}|${dayStart(Date.now())}|${lo}|${hi}`;
+  if (row._base === base) {
+    for (const el of row.children) {
+      if (el.dataset.i == null) continue;
+      const i = +el.dataset.i, on = String(i === R.sel), label = R.label(R.list[i]);
+      if (el.getAttribute('aria-pressed') !== on) el.setAttribute('aria-pressed', on);
+      if (el.innerHTML !== label) el.innerHTML = label;
+    }
+    row._sig = sig;
+    return false;                                              // nothing moved, so where the row is scrolled still holds
+  }
   const { w, gap } = R.win ? pitchOf(id) : { w: 0, gap: 0 }, pad = (k) => (k ? `<i class="pad" aria-hidden="true" style="flex:0 0 ${(k * (w + gap) - gap).toFixed(2)}px"></i>` : '');
   let html = pad(lo);
   for (let i = lo; i < hi; i++) { const v = R.list[i]; html += `<button class="${R.cls}" type="button" data-i="${i}" ${R.key(v)} aria-pressed="${i === R.sel}">${R.label(v)}</button>`; }
-  row.innerHTML = html + pad(n - hi); row._sig = sig;
+  row.innerHTML = html + pad(n - hi); row._sig = sig; row._base = base;
   return true;
 }
 // Which item is in the middle of the row, worked out from where it is scrolled, whether or not that item is built.
@@ -229,7 +247,7 @@ function drawWhen(o) {
         continue;
       }
     }
-    if (moved) { row._chosen = chosen; row._focus = R.sel; }   // a new choice: it goes to the middle
+    if (moved) { row._chosen = chosen; if (row._focus == null || Math.abs(R.sel - row._focus) > (R.win || 0) / 2) row._focus = R.sel; }   // a new choice goes to the middle; the hour row is rebuilt around it only when it nears the edge of what is built
     const at = row.scrollLeft;
     if (renderRow(id)) { if (moved) centre(row, itemAt(row, R.sel)); else row.scrollLeft = at; }
     else if (moved) centre(row, itemAt(row, R.sel));
@@ -320,7 +338,7 @@ function drawGlance(o) {
 // The graph is drawn at its real size: one day, the chosen hour in the middle. It does not scroll, so a thumb
 // slid along it moves the reading (Oliver, 20 Dec: sideways scrolling got in the way of that).
 function drawChart(o, st) {
-  const box = $('chart'), VW = box.clientWidth || 343, VH = 150, top = 30, bot = 30, base = VH - bot, mid = (o.start + o.end) / 2, t0 = mid - 12 * HOUR, t1 = mid + 12 * HOUR;
+  const box = $('chart'), VW = chartWidth || box.clientWidth || 343, VH = 150, top = 30, bot = 30, base = VH - bot, mid = (o.start + o.end) / 2, t0 = mid - 12 * HOUR, t1 = mid + 12 * HOUR;
   const X = (t) => ((t - t0) / (t1 - t0)) * VW;
   const xa = X(Math.max(o.start, t0)), xb = X(Math.min(o.end, t1));
   const pts = store.tideSeries(t0, t1, 10);
@@ -411,7 +429,7 @@ function drawHourly(o) {
     else { mid = `<span class="wnum">${Math.round(c.h.wind)}<small>mph</small></span>`; }
     return `<div class="hcol${view === 'wind' ? ' w' : ''}${c.h && !c.sel && c.t < sel ? ' past' : ''}"><span class="hl">${c.label}</span><span class="hm">${mid}</span>${view === 'wind' ? '' : `<span class="hf">${foot}</span>`}</div>`;
   }).join('') + `</div>${strip}`;
-  const si = cols.findIndex((c) => c.sel); if (si >= 0) $('hourly').scrollLeft = si * CW + CW / 2 - $('hourly').clientWidth / 2 + 6;
+  const si = cols.findIndex((c) => c.sel); if (si >= 0) later.push(() => { $('hourly').scrollLeft = si * CW + CW / 2 - $('hourly').clientWidth / 2 + 6; });
 }
 const TEMP = [[-5, '#6aa8ff'], [4, '#63c6f0'], [10, '#7fd6c0'], [16, '#b4dc6a'], [21, '#f4d548'], [27, '#f5a03c'], [33, '#e9584c']];
 // ---------- panels: one per datapoint
@@ -626,15 +644,31 @@ const rowColour = (n) => { const [a, b, t] = n < 50 ? ['#ff6b5e', '#ffc04d', n /
 const andList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
 const rowExplain = (r, label) => !r ? `${label}: no forecast for this time.`
   : `${label}: ${rating(r)} conditions for rowing${r.storm ? '. Do not go out' : ''}. ${r.score} out of 100.${!r.storm && r.score >= 90 ? '' : ` ${r.off.length ? `Lowered mostly by ${why(r, 3)}.` : 'Nothing is holding it back.'}`}`;   // 90 or more: ideal, nothing to explain
-let rowCache = { key: '', list: [] }, rowShown = null;
-function rowSlots(o, step) {                                      // every slot of the chosen day, each an hour's row starting there
-  const st = store.getState(), d0 = dayStart(o.start), key = `${d0}|${step}|${st.updated.wx}|${st.updated.overflows}|${st.updated.gauges}|${Math.floor(Date.now() / (10 * MIN))}`;
-  if (rowCache.key !== key) {
-    const list = [];
-    for (let t = d0; t < addDays(d0, 1); t += step * MIN) list.push({ t, r: rowability(store.outing(t)) });
-    rowCache = { key, list };
-  }
-  return rowCache.list;
+// Every slot of a day, each an hour's row starting there. Scoring a day's 144 slots is the heaviest work on the page, so each
+// day's scores are kept until new data comes in or ten minutes pass, and the days either side of the chosen one are scored
+// ahead, a few slots at a time while the page is idle, so a tap on the next or last day finds them ready.
+const rowKept = new Map();
+let rowShown = null;
+const rowKey = (d0, step) => { const st = store.getState(); return `${d0}|${step}|${st.updated.wx}|${st.updated.overflows}|${st.updated.gauges}|${Math.floor(Date.now() / (10 * MIN))}`; };
+function slotsFor(d0, step, budget = Infinity) {                  // as far as the time budget allows; null if not finished
+  const key = rowKey(d0, step);
+  let k = rowKept.get(key);
+  if (!k) { if (rowKept.size > 16) rowKept.clear(); k = { list: [], next: d0 }; rowKept.set(key, k); }
+  const end = addDays(d0, 1), stop = performance.now() + budget;
+  while (k.next < end && performance.now() < stop) { k.list.push({ t: k.next, r: rowability(store.outing(k.next)) }); k.next += step * MIN; }
+  return k.next >= end ? k.list : null;
+}
+const rowSlots = (o, step) => slotsFor(dayStart(o.start), step);
+const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 60));
+let warming = 0;
+function warmRows() {
+  const ask = ++warming, d0 = dayStart(start), [a, b] = span(), todo = [addDays(d0, 1), addDays(d0, -1), dayStart(Date.now())].filter((d) => d >= a && d < b);
+  const work = (dl) => {
+    if (ask !== warming || !store.getState().tide) return;      // a newer choice has taken over
+    while (todo.length && slotsFor(todo[0], 10, Math.max(2, Math.min(10, dl.timeRemaining() - 1)))) todo.shift();
+    if (todo.length) idle(work);
+  };
+  idle(work);
 }
 function drawRowability(o) {
   const el = $('rowability');
@@ -651,7 +685,7 @@ function drawRowability(o) {
     return `<button class="rb${sel}${parts(t).mm === 0 ? ' hr' : ''}" type="button" data-explain="${tip}"><i style="height:${s ? 4 + s.score * 0.6 : 2}px;background:${s ? rowColour(s.score) : 'var(--hover)'}"></i><small>${s ? s.score : '–'}</small>${hourMark}</button>`;
   }).join('');
   patch($('rowhead'), head);
-  const strip = $('rowstrip'), left = strip.scrollLeft;
+  const strip = $('rowstrip'), left = stripLeft;
   strip.className = `hscroll rowstrip bars-row${nowSlot != null ? ' hasnow' : ''}`;   // with Now on the strip, the hour labels stay plain
   patch(strip, cells);
   // Centred on Now while following the present (moving along as the minutes pass), otherwise on the chosen hour; between those moments
@@ -659,10 +693,12 @@ function drawRowability(o) {
   const key = follow ? `now ${nowSlot}` : `at ${o.start}`;
   if (rowShown !== key) {
     rowShown = key;
-    const now = follow && strip.querySelector('.now')?.parentElement, sels = strip.querySelectorAll('.sel');
-    if (now) strip.scrollLeft = now.offsetLeft + now.offsetWidth / 2 - strip.clientWidth / 2;
-    else if (sels.length) { const a = sels[0].offsetLeft, b = sels[sels.length - 1].offsetLeft + sels[sels.length - 1].offsetWidth; strip.scrollLeft = (a + b) / 2 - strip.clientWidth / 2; }
-  } else strip.scrollLeft = left;
+    later.push(() => {
+      const now = follow && strip.querySelector('.now')?.parentElement, sels = strip.querySelectorAll('.sel');
+      if (now) strip.scrollLeft = now.offsetLeft + now.offsetWidth / 2 - strip.clientWidth / 2;
+      else if (sels.length) { const a = sels[0].offsetLeft, b = sels[sels.length - 1].offsetLeft + sels[sels.length - 1].offsetWidth; strip.scrollLeft = (a + b) / 2 - strip.clientWidth / 2; }
+    });
+  } else later.push(() => { strip.scrollLeft = left; });
 }
 
 function seaLine(cm) {
@@ -910,16 +946,22 @@ function openContact() {
 
 // The front copy of the rain is cut off at the bar's lower edge, which moves while the title above it scrolls away.
 const frontRain = document.querySelector('.rain.front');
-let barAt = '';
+// The bar sits straight under the title until it reaches the top and sticks there, so its lower edge follows from how far the
+// page is scrolled alone. Asking the browser where the bar is made it lay the page out on every scrolled frame; it is now
+// measured only when the page is drawn or resized.
+let barAt = '', barTop = 0, barH = 0;
+function measureBar() {
+  const t = document.querySelector('#app .title'), p = document.querySelector('#app .pick');
+  if (t && p) { barTop = t.getBoundingClientRect().bottom + window.scrollY; barH = p.offsetHeight; }
+}
 function barEdge() {
-  const b = document.querySelector('#app .pick')?.getBoundingClientRect().bottom;
-  if (!frontRain || b == null) return;
-  const v = `${Math.max(0, Math.round(b))}px`;
+  if (!frontRain || !barH) return;
+  const v = `${Math.round(Math.max(0, barTop - window.scrollY) + barH)}px`;
   if (v !== barAt) { barAt = v; frontRain.style.setProperty('--bar-bottom', v); }   // set on the rain alone, so nothing else is restyled
 }
 let barQueued = false;
 window.addEventListener('scroll', () => { if (!barQueued) { barQueued = true; requestAnimationFrame(() => { barQueued = false; barEdge(); }); } }, { passive: true });
-window.addEventListener('resize', barEdge);
+window.addEventListener('resize', () => { measureBar(); barEdge(); });
 // Each splash and each drop on the glass lands somewhere new every time it comes round, so the rain never repeats itself.
 for (const box of document.querySelectorAll('.splash, .drops')) box.addEventListener('animationiteration', (e) => {
   if (!document.documentElement.dataset.rain) return;   // nothing to move while it is dry
@@ -936,6 +978,7 @@ function watchMotion() {
 }
 
 // ---------- everything
+let chartWidth = 0, stripLeft = 0, later = [];
 function draw() {
   const st = store.getState();
   if (!st.tide) return;
@@ -943,9 +986,17 @@ function draw() {
   if (follow) start = roundTo(Date.now(), 30);                 // the default time sits on the nearest half-hour
   actions = [];
   const o = store.outing(start);
-  paintSky(o); rain(o); drawWhen(o); drawGlance(o); drawBoats(o); drawRowability(o); drawChart(o, st); drawHourly(o); drawPanels(o, st);
+  // Measuring the page makes the browser lay it out, so each measurement taken between two changes lays it out again (four or
+  // five times a redraw). What is needed is measured first, every panel is then written, and what needs the new layout (the
+  // rows centred, the strips scrolled) is done at the end, after a single layout.
+  chartWidth = $('chart').clientWidth; stripLeft = $('rowstrip').scrollLeft; later = [];
+  paintSky(o); rain(o); drawGlance(o); drawBoats(o); drawRowability(o); drawChart(o, st); drawHourly(o); drawPanels(o, st);
+  drawWhen(o);                                                 // the rows are centred, which needs the new layout
+  for (const f of later) f();
+  later = [];
   watchMotion();
-  barEdge();
+  measureBar(); barEdge();
+  warmRows();
 }
 
 $('app').innerHTML = `

@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221124533';
-import { CONFIG } from './js/config.js?v=20261221124533';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221124533';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221124533';
-import { RIVER_LINE } from './js/river.js?v=20261221124533';
-import { airBetween } from './js/data.js?v=20261221124533';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221124533';
-import { W, m1, when, distance } from './ui/words.js?v=20261221124533';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221124533';
-import { applyGlass } from './glass.js?v=20261221124533';
+import * as store from './js/store.js?v=20261221124724';
+import { CONFIG } from './js/config.js?v=20261221124724';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221124724';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221124724';
+import { RIVER_LINE } from './js/river.js?v=20261221124724';
+import { airBetween } from './js/data.js?v=20261221124724';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221124724';
+import { W, m1, when, distance } from './ui/words.js?v=20261221124724';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221124724';
+import { applyGlass } from './glass.js?v=20261221124724';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -693,7 +693,7 @@ function drawPanels(o, st) {
   else sewFig = `<p class="big">None</p>`;
   // "Tide changes direction in 25 minutes" (Oliver, 20 Dec 2026: better than a clock time). Counted from now when looking
   // at the present, and from the start of the chosen hour otherwise, to the nearest five minutes.
-  const turnSay = (p) => `${p.pattern === 'low' ? 'Tide drops below the wood' : 'Tide changes direction'} in ${Math.max(5, Math.round((p.from - (live ? Date.now() : o.start)) / MIN / 5) * 5)} minutes`;
+  const turnSay = (p) => `${p.pattern === 'low' ? 'Tide drops below the wood' : 'Tide changes direction'} in ${Math.max(1, Math.floor((p.from - (live ? Date.now() : o.start)) / MIN))} minute${Math.max(1, Math.floor((p.from - (live ? Date.now() : o.start)) / MIN)) === 1 ? '' : 's'}`;   // whole minutes, as at a glance and on the tide graph
   const big = (x) => `<p class="big">${x}</p>`, none = !st.updated.wx && !st.failed.wx ? 'Loading.' : st.failed.wx || st.failed.air ? W.forecastFailed : W.noForecast;   // a tile with nothing to show says so
   let rainSay = '';
   if (o.sky && !o.sky.rain) {

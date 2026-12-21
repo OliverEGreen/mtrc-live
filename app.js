@@ -1,14 +1,14 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261221110944';
-import { CONFIG } from './js/config.js?v=20261221110944';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221110944';
-import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221110944';
-import { RIVER_LINE } from './js/river.js?v=20261221110944';
-import { airBetween } from './js/data.js?v=20261221110944';
-import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221110944';
-import { W, m1, when, distance } from './ui/words.js?v=20261221110944';
-import { openWindow, tooltips } from './ui/overlay.js?v=20261221110944';
-import { applyGlass } from './glass.js?v=20261221110944';
+import * as store from './js/store.js?v=20261221111224';
+import { CONFIG } from './js/config.js?v=20261221111224';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221111224';
+import { sunAltitude, sunTimes, moonPhase, moonName, fullMoonName, dayLength } from './js/sun.js?v=20261221111224';
+import { RIVER_LINE } from './js/river.js?v=20261221111224';
+import { airBetween } from './js/data.js?v=20261221111224';
+import { phasesBetween, lowLevel, rowability, storm } from './js/rules.js?v=20261221111224';
+import { W, m1, when, distance } from './ui/words.js?v=20261221111224';
+import { openWindow, tooltips } from './ui/overlay.js?v=20261221111224';
+import { applyGlass } from './glass.js?v=20261221111224';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -65,6 +65,9 @@ let lastSky = '';
 function rain(o) {
   const r = document.documentElement, level = storm(o) ? 'storm' : o.sky?.rain || '';
   if (level) r.dataset.rain = level; else delete r.dataset.rain;
+  // driven by the wind: leaning the way it blows across the screen (north up), more steeply the windier it is, up to 35°
+  const w = o.wind, east = w ? -Math.sin(w.dir * Math.PI / 180) : 0, lean = w ? Math.min(35, Math.max(0, w.sustainedMax - 6) * 1.6) : 0;
+  r.style.setProperty('--tilt', `${(-east * lean).toFixed(1)}deg`);
 }
 
 // ---------- time
@@ -431,7 +434,7 @@ function cycle(o, st) {
       <span class="cyc-tag${edge(i)}">${named[i] ? label(x, named[i]) : ''}</span>
       <svg class="cyc-moon" viewBox="0 0 16 16">${moonPath(8, 8, 6.5, x.phase)}</svg>
       <span class="cyc-bar"><span class="cyc-tag${edge(i)}">${turnOf(i, Math.max) ? word('springs') : turnOf(i, Math.min) ? word('neaps') : ''}</span><i style="height:${H(x.range).toFixed(0)}px"></i></span>
-      <span class="cyc-day">${shortDay(x.d + 12 * HOUR).d}</span></div>`).join('') + `</div>`;
+      <span class="cyc-day">${x.d === dayStart(Date.now()) ? `<span class="today">${W.today}</span>` : `<span>${shortDay(x.d + 12 * HOUR).d}</span>`}</span></div>`).join('') + `</div>`;
 }
 const card = (title, big, sub = '', cls = '', extra = '') => `<section class="tile card ${cls}"><h2 class="t">${title}</h2>${extra}${big !== '' ? `<p class="big">${big}</p>` : ''}${sub ? `<p class="sub">${sub}</p>` : ''}</section>`;
 // The river either side of the club (the dot), north up and 4 km to each edge, traced from OpenStreetMap's centreline.

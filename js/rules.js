@@ -1,9 +1,9 @@
 // Turns tide, weather and light into the facts a rower needs for one outing.
 // No wording or presentation lives here: assess() returns numbers, times and plain codes.
-import { CONFIG } from './config.js?v=20261221110944';
-import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261221110944';
-import { weatherAt, airBetween } from './data.js?v=20261221110944';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261221110944';
+import { CONFIG } from './config.js?v=20261221111224';
+import { MIN, HOUR, DAY, dayStart, parts } from './time.js?v=20261221111224';
+import { weatherAt, airBetween } from './data.js?v=20261221111224';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './sun.js?v=20261221111224';
 
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 export const compass = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];

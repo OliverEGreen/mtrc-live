@@ -1,13 +1,13 @@
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
-import * as store from './js/store.js?v=20261220225018';
-import { CONFIG } from './js/config.js?v=20261220225018';
-import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261220225018';
-import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261220225018';
-import { airBetween } from './js/data.js?v=20261220225018';
-import { phasesBetween, lowLevel } from './js/rules.js?v=20261220225018';
-import { W, m1, when, distance } from './ui/words.js?v=20261220225018';
-import { openWindow } from './ui/overlay.js?v=20261220225018';
-import { applyGlass } from './glass.js?v=20261220225018';
+import * as store from './js/store.js?v=20261221100021';
+import { CONFIG } from './js/config.js?v=20261221100021';
+import { hhmm, shortDay, dayStart, addDays, parts, londonTime, MIN, HOUR, roundTo, floorTo } from './js/time.js?v=20261221100021';
+import { sunAltitude, sunTimes, moonPhase, moonName } from './js/sun.js?v=20261221100021';
+import { airBetween } from './js/data.js?v=20261221100021';
+import { phasesBetween, lowLevel } from './js/rules.js?v=20261221100021';
+import { W, m1, when, distance } from './ui/words.js?v=20261221100021';
+import { openWindow } from './ui/overlay.js?v=20261221100021';
+import { applyGlass } from './glass.js?v=20261221100021';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -513,18 +513,78 @@ function drawPanels(o, st) {
 
 }
 
-// ---------- where the data comes from and when each feed was last read
-function drawAbout(st) {
-  const today = dayStart(Date.now());
+// ---------- the foot of the page: where the data comes from, and a way to write to the author
+function sources() {
+  const st = store.getState(), today = dayStart(Date.now());
   const read = (k) => (st.failed[k] ? (st.updated[k] ? `Could not be refreshed. ${lastRead(st, k)}.` : 'Could not be loaded.') : st.updated[k] ? `Last read ${st.updated[k] >= today ? hhmm(st.updated[k]) : `${shortDay(st.updated[k]).wd} ${hhmm(st.updated[k])}`}.` : 'Loading.');
-  $('about').innerHTML = `<h2 class="t">Where the data comes from</h2>
-    <p><b>Weather</b> The Met Office forecast, through Open-Meteo${st.wx && st.wx.metOfficeUntil < store.forecastEnd() - HOUR ? `; after ${(({ wd, d, mon }) => `${wd} ${d} ${mon}`)(shortDay(st.wx.metOfficeUntil))} ${hhmm(st.wx.metOfficeUntil)}, Open-Meteo's own blend of forecasts` : ''}. ${read('wx')}</p>
+  const d = document.createElement('div');
+  d.className = 'sources';
+  d.innerHTML = `<p><b>Weather</b> The Met Office forecast, through Open-Meteo${st.wx && st.wx.metOfficeUntil < store.forecastEnd() - HOUR ? `; after ${(({ wd, d, mon }) => `${wd} ${d} ${mon}`)(shortDay(st.wx.metOfficeUntil))} ${hhmm(st.wx.metOfficeUntil)}, Open-Meteo's own blend of forecasts` : ''}. ${read('wx')}</p>
     <p><b>Tide</b> Worked out on this page from tidal constants for Sheerness (TICON-4) and moved to Rochester. ${st.live ? `Corrected by the Environment Agency's gauge at Sheerness: latest reading ${stamp(st.live.asOf, { start: Date.now() })}.` : `Not corrected at present: the Environment Agency's gauge at Sheerness ${st.failed.gauges ? 'could not be read' : st.updated.gauges ? 'has no recent reading' : 'is loading'}.`}</p>
     <p><b>Waves</b> Calculated on this page from the forecast wind, the stretch of open water it blows across and how fast the tide is running. No instrument measures waves on this part of the river.</p>
     <p><b>Sewage spills</b> Southern Water's storm overflow feed. ${read('overflows')}</p>
     <p><b>UV and pollen</b> Open-Meteo. ${read('air')}</p>
-    <p>River outline © OpenStreetMap contributors. Bank holidays from GOV.UK. Contains Environment Agency data under the Open Government Licence.</p>
-    <a class="contact" href="https://olliegreen.info" target="_blank" rel="noopener">Contact</a>`;
+    <p>River outline © OpenStreetMap contributors. Bank holidays from GOV.UK. Contains Environment Agency data under the Open Government Licence.</p>`;
+  return d;
+}
+
+// The contact form works as the one on the author's own site does: the page posts the three fields to a form
+// service, which passes them on, so no address is written anywhere in the page.
+const CONTACT = 'https://formspree.io/f/xwvgrezq';
+const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+let draft = null, busy = false, ui = null;                     // the form as it was left, until it is sent; a send in flight; the open window
+function contactForm() {
+  const f = document.createElement('form');
+  f.id = 'contact'; f.className = 'form'; f.noValidate = true;
+  f.innerHTML = `<label for="cf-email">Your email</label>
+    <input id="cf-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="254" aria-describedby="cf-email-say">
+    <p class="field-say" id="cf-email-say" role="alert" hidden>This is not an email address.</p>
+    <label for="cf-subject">Subject</label>
+    <input id="cf-subject" name="_subject" type="text" autocomplete="off" maxlength="120">
+    <label for="cf-message">Message</label>
+    <textarea id="cf-message" name="message" rows="5" maxlength="5000"></textarea>
+    <p class="form-say" role="alert" hidden>The message could not be sent.</p>`;
+  const v = (n) => f.elements[n].value.trim();
+  const mail = f.elements.email, mailSay = f.querySelector('.field-say');
+  let left = false;                                            // the email field is judged once it has been left, then as it is typed
+  f.ready = () => isEmail(v('email')) && v('_subject') && v('message');
+  f.check = () => {
+    const wrong = left && v('email') !== '' && !isEmail(v('email'));
+    mailSay.hidden = !wrong; mail.classList.toggle('wrong', wrong); mail.setAttribute('aria-invalid', wrong);
+    if (ui?.send) ui.send.disabled = busy || !f.ready();
+    ui?.edges();
+  };
+  f.addEventListener('input', f.check);
+  mail.addEventListener('blur', () => { left = true; f.check(); });
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (busy || !f.ready()) return;
+    const data = new FormData(f), say = f.querySelector('.form-say');
+    data.set('_subject', `MTRC Live: ${v('_subject')}`);         // so the author can tell this page's messages from those of the other site
+    busy = true; say.hidden = true; showBusy();
+    fetch(CONTACT, { method: 'POST', headers: { Accept: 'application/json' }, body: data })
+      .then((r) => { if (!r.ok) throw new Error('not sent'); })
+      .then(() => {
+        busy = false; draft = null;
+        if (!f.isConnected) return;                              // the window was closed meanwhile: closing never cancels a message already sent
+        const done = document.createElement('div');
+        done.className = 'done'; done.setAttribute('role', 'status');
+        done.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p>Message sent.</p>';
+        f.replaceWith(done); ui.send.remove(); ui.edges();
+        ui.win.querySelector('.btn').focus({ preventScroll: true });
+      }, () => { busy = false; say.hidden = false; showBusy(); f.check(); });
+  });
+  return f;
+}
+function showBusy() {
+  const b = ui?.send;
+  if (!b) return;
+  b.classList.toggle('busy', busy); b.setAttribute('aria-busy', busy);
+  if (busy) b.setAttribute('aria-label', 'Sending'); else b.removeAttribute('aria-label');
+}
+function openContact() {
+  const f = draft || (draft = contactForm());
+  openWindow({ title: 'Contact author', body: f, send: { label: 'Send', form: f.id }, onOpen: (parts) => { ui = parts; showBusy(); f.check(); } });
 }
 
 // ---------- everything
@@ -535,7 +595,7 @@ function draw() {
   if (follow) start = roundTo(Date.now(), 30);                 // the default time sits on the nearest half-hour
   actions = [];
   const o = store.outing(start);
-  paintSky(o); drawWhen(o); drawGlance(o); drawBoats(o); drawChart(o, st); drawHourly(o); drawPanels(o, st); drawAbout(st);
+  paintSky(o); drawWhen(o); drawGlance(o); drawBoats(o); drawChart(o, st); drawHourly(o); drawPanels(o, st);
   setTimeout(applyGlass, 0);
 }
 
@@ -559,7 +619,7 @@ $('app').innerHTML = `
   </div>
   <div class="col"><section class="tile" id="boats" hidden></section><div class="grid" id="panels"></div></div>
   </div>
-  <footer class="about" id="about"></footer>`;
+  <footer class="about"><button class="footbtn" type="button" id="see-sources">See data sources</button><button class="footbtn" type="button" id="contact-author">Contact author</button></footer>`;
 
 const pickHour = (b) => { if (b.textContent === W.now) setStart(roundTo(Date.now(), 30), true); else setStart(+b.dataset.t); };
 const pickDay = (b) => setStart(sameClock(+b.dataset.day));
@@ -589,6 +649,8 @@ for (const b of document.querySelectorAll('.nav')) b.onclick = () => {
   for (let k = 0; k < 3 && el; k++) el = (dir > 0 ? el.nextElementSibling : el.previousElementSibling) || el;
   glide(row, el, () => settle(id));
 };
+$('see-sources').onclick = () => openWindow({ title: 'Data sources', body: sources() });
+$('contact-author').onclick = openContact;
 $('seg').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; draw(); } };
 $('glance').onclick = (e) => { const b = e.target.closest('[data-open]'); if (b) actions[+b.dataset.open](); };
 function mouseScroll(el, wheel) {

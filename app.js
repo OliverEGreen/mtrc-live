@@ -1,4 +1,4 @@
-import { showWaves } from './ui/waves.js?v=20261222day';
+import { showWaves } from './ui/waves.js?v=20261222bands';
 import { showRain } from './ui/rain.js?v=20261222play';
 import { chooseTime } from './ui/motion.js?v=20261222map';
 import { coast } from './assets/coast.js?v=20261222map';

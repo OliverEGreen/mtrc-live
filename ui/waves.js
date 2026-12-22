@@ -1,3 +1,4 @@
+import { CONFIG } from '../js/config.js?v=20261221185950';
 import { weatherAt } from '../js/data.js?v=20261221185950';
 import { waveEstimate } from '../js/rules.js?v=20261222map';
 import { hhmm, MIN } from '../js/time.js?v=20261221185950';
@@ -24,7 +25,12 @@ function bearings(path) {
 let angles, controller;
 export function showWaves(start, st, path, follow) {
   if (!angles) angles=bearings(path);
+  const directions=[];
+  const now=Date.now();
+  const base=follow || (start<=now && now<start+60*MIN) ? Math.max(start,now) : start;
   const data=[0,30,60,90].map(minutes=>{
+    const flow=st.tide.rate(base+minutes*MIN);
+    directions.push(!Number.isFinite(flow)||Math.abs(flow)<CONFIG.tide.slackRate?'':flow>0?'incoming':'outgoing');
     const t=start+minutes*MIN, w=weatherAt(st.wx,t);
     if(!w||!Number.isFinite(w.wind)||!Number.isFinite(w.dir)) return null;
     const rate=st.tide.rate(t);
@@ -33,10 +39,10 @@ export function showWaves(start, st, path, follow) {
   const root=document.querySelector('.wave');
   if(!root)return;
   if(!controller||controller.root!==root)controller=makeChart(root);
-  controller.update(data,start,follow);
+  controller.update(data,start,follow,directions);
 }
 function makeChart(root) {
-let data, scale=8.8;
+let data, directions, scale=8.8;
 
 const txt=(x,y,v,a='middle',size='',c='var(--ink-2)',w=400)=>`<text x="${x}" y="${y}" text-anchor="${a}" font-size="${size||'1em'}" font-weight="${w}" fill="${c}">${v}</text>`
 const line=(x,y,X,Y,c='#ffffff29',w=1)=>`<path d="M${x} ${y}L${X} ${Y}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`
@@ -118,7 +124,10 @@ function draw(v){
 const w=el.clientWidth,x=j=>j*w/20,y=a=>65-a*scale,mid=w/2
 const d=path(v,x,y),fade=Math.min(w/2,parseFloat(getComputedStyle(el).getPropertyValue('--edge-fade')))
 el.setAttribute('viewBox','0 0 '+w+' 88')
-el.innerHTML='<defs>'+grad('sea',v)+'<linearGradient id="fill" x2="0" y2="1"><stop stop-color="#8fd0ff" stop-opacity=".4"/><stop offset="1" stop-color="#8fd0ff" stop-opacity=".03"/></linearGradient><linearGradient id="edgeOpacity" gradientUnits="userSpaceOnUse" x1="0" x2="'+w+'"><stop stop-color="white" stop-opacity="0"/><stop offset="'+fade/w+'" stop-color="white"/><stop offset="'+(1-fade/w)+'" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient><mask id="waveFade"><rect width="'+w+'" height="66" fill="url(#edgeOpacity)"/></mask></defs><g mask="url(#waveFade)">'+line(x(0),65,x(20),65)+'<path d="'+d+' L'+x(20)+' 65H'+x(0)+'Z" fill="url(#fill)"/><path d="'+d+'" fill="none" stroke="url(#sea)" stroke-width="2.5" stroke-linecap="round"/>'+'</g>'+line(mid,y(v[10]),mid,65,'#ffffff88')+dot(mid,y(v[10]),3.5)+txt(16,82,'Wouldham','start',12)+txt(mid,82,'Club','middle',12,'var(--ink)',600)+txt(w-16,82,'Upnor','end',12)
+const direction=directions[target]
+const marks=direction&&!motion.matches?Array.from({length:Math.ceil(w/20)+2},(_,i)=>'M'+(20*i-20)+' 0V65').join(''):''
+const drift=marks?'<defs><clipPath id="underWave"><path d="'+d+' L'+w+' 65H0Z"/></clipPath><linearGradient id="driftTint" x2="0" y2="1"><stop stop-opacity=".03"/><stop offset=".5" stop-opacity=".048"/><stop offset="1" stop-opacity=".008"/></linearGradient></defs><g clip-path="url(#underWave)"><path class="wave-current '+direction+'" d="'+marks+'"/></g>':''
+el.innerHTML='<defs>'+grad('sea',v)+'<linearGradient id="fill" x2="0" y2="1"><stop stop-color="#8fd0ff" stop-opacity=".4"/><stop offset="1" stop-color="#8fd0ff" stop-opacity=".03"/></linearGradient><linearGradient id="edgeOpacity" gradientUnits="userSpaceOnUse" x1="0" x2="'+w+'"><stop stop-color="white" stop-opacity="0"/><stop offset="'+fade/w+'" stop-color="white"/><stop offset="'+(1-fade/w)+'" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient><mask id="waveFade"><rect width="'+w+'" height="66" fill="url(#edgeOpacity)"/></mask></defs><g mask="url(#waveFade)">'+line(x(0),65,x(20),65)+'<path d="'+d+' L'+x(20)+' 65H'+x(0)+'Z" fill="url(#fill)"/>'+drift+'<path d="'+d+'" fill="none" stroke="url(#sea)" stroke-width="2.5" stroke-linecap="round"/>'+'</g>'+line(mid,y(v[10]),mid,65,'#ffffff88')+dot(mid,y(v[10]),3.5)+txt(16,82,'Wouldham','start',12)+txt(mid,82,'Club','middle',12,'var(--ink)',600)+txt(w-16,82,'Upnor','end',12)
 if(probe.classList.contains('on'))updateProbe()
 }
 function show(i,instant=false){
@@ -144,7 +153,8 @@ function show(i,instant=false){
 const buttons=[...seg.querySelectorAll('button')]
 buttons.forEach((b,i)=>b.onclick=()=>show(i))
 let lastTime
-return {root,update(rows,time,follow){
+return {root,update(rows,time,follow,flows){
+  directions=flows
   data=rows
   buttons[0].textContent=follow?'Now':hhmm(time)
   buttons.forEach((b,i)=>b.disabled=!rows[i])

@@ -365,7 +365,7 @@ button.tile { display: block; width: 100%; text-align: left; transition: backgro
 /* wind, as Apple's tile */
 .windt { align-items: stretch; }
 .windt .rose { display: block; width: min(80%, 208px); aspect-ratio: 1; margin: 0 auto; }
-.tidal-flow { stroke: #10386f; stroke-width: 2.7; opacity: .58; stroke-dasharray: 5.1 10.5; animation: river-flow 1.6s linear infinite; }
+.tidal-flow { stroke: #10386f; stroke-width: 2.7; opacity: .58; stroke-linecap: butt; stroke-dasharray: 7.8 7.8; animation: river-flow 1.6s linear infinite; }
 @keyframes river-flow { to { stroke-dashoffset: 15.6; } }
 @media (prefers-reduced-motion: reduce) { .tidal-flow { display: none; } }
 .fact { margin: 0; padding: 8px 16px 0; font-size: 15px; line-height: 20px; }
@@ -1073,4 +1073,11 @@ html.ready #skel { opacity: 0; }
 :root[data-ink="dark"] .hcol path[fill="#e8ecf5"] {fill:#486988}
 :root[data-ink="dark"] .footbtn {background:#ffffff70;color:#1c3b59}
 :root[data-ink="dark"] .footbtn:hover {background:#ffffffa8}
-:root[data-ink="dark"] .rose .tidal-flow { stroke: #d5faff; }
+:root[data-ink="dark"] .rose .tidal-flow { stroke: #d5faff; opacity: .35; }
+
+@keyframes currentDrift {from{transform:translateX(0)}to{transform:translateX(20px)}}
+.wave-current {stroke:url(#driftTint);stroke-width:10;fill:none;animation:currentDrift 3.6s linear infinite;pointer-events:none}
+.wave-current.incoming {animation-direction:reverse}
+#driftTint stop {stop-color:#e0faff}
+:root[data-ink="dark"] #driftTint stop {stop-color:#06476a}
+@media (prefers-reduced-motion:reduce){.wave-current{display:none}}

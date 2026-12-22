@@ -364,7 +364,10 @@ button.tile { display: block; width: 100%; text-align: left; transition: backgro
 :root[data-ink="dark"] .hcol.past { opacity: .62; }
 /* wind, as Apple's tile */
 .windt { align-items: stretch; }
-.windt .rose { display: block; width: 112px; height: 112px; margin: 0 auto; padding: 0; }
+.windt .rose { display: block; width: min(80%, 208px); aspect-ratio: 1; margin: 0 auto; }
+.tidal-flow { stroke: #10386f; stroke-width: 2.7; opacity: .82; stroke-dasharray: 6 33; animation: river-flow 4s linear infinite; }
+@keyframes river-flow { to { stroke-dashoffset: 39; } }
+@media (prefers-reduced-motion: reduce) { .tidal-flow { display: none; } }
 .fact { margin: 0; padding: 8px 16px 0; font-size: 15px; line-height: 20px; }
 .windt .fact + .fact, .windt .fact + .say { padding-top: 4px; margin-top: 0; }
 .windt .say { margin-top: 0; padding-top: 4px; }
@@ -597,16 +600,9 @@ button.boat:active { background-color: var(--press); }
 .done { display: grid; justify-items: center; gap: 10px; padding: 18px 0 14px; }
 .done svg { width: 44px; height: 44px; padding: 10px; border-radius: 50%; background: rgba(255, 255, 255, .12); fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .done p { margin: 0; font-size: 16px; line-height: 22px; color: #fff; }
-/* wind: the compass and the river side by side, the same size */
-.windpair { display: flex; justify-content: center; align-items: center; gap: clamp(16px, 8%, 56px); padding: 2px 16px 0; }
-.windt .rose, .rivermap { display: block; flex: none; width: 124px; height: 124px; margin: 0; padding: 0; }
 /* the date row sits a little nearer the line beneath it */
 .pick .days { margin-top: 5px; }
 .pick .note { height: 15px; }
-/* wind stays a half-width tile: the compass moved left, the river beside it */
-.windpair { justify-content: center; gap: clamp(3px, 3%, 14px); padding: 2px 10px 0; }
-.windt .rose { flex: 0 1 auto; width: min(112px, 68%); height: auto; aspect-ratio: 1; }
-.rivermap { flex: 0 1 auto; width: min(84px, 30%); height: auto; aspect-ratio: 1; }
 /* scrollbars: the thumb only, with no band behind it; the strip it sits on carries the same sky as the page */
 html { background: linear-gradient(180deg, var(--sky-a), var(--sky-b) 52%, var(--sky-c)) fixed; scrollbar-color: rgba(255, 255, 255, .34) transparent; }
 :root[data-ink="dark"] { scrollbar-color: rgba(13, 27, 46, .34) transparent; }

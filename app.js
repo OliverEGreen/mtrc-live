@@ -433,30 +433,32 @@ function drawHourly(o) {
 }
 const TEMP = [[-5, '#6aa8ff'], [4, '#63c6f0'], [10, '#7fd6c0'], [16, '#b4dc6a'], [21, '#f4d548'], [27, '#f5a03c'], [33, '#e9584c']];
 // ---------- panels: one per datapoint
-const pol = (c, r, deg) => [c + r * Math.sin((deg * Math.PI) / 180), c - r * Math.cos((deg * Math.PI) / 180)];
 // How hard the compass needle shakes, 0 to 1: nothing below 20 mph sustained and 35 mph gusts, rising to full at 40 mph sustained
 // or 65 mph gusts. Any wind at or past either starting point shakes it a little.
 const shake = (w) => (w.sustainedMax >= 20 || w.gust >= 35 ? Math.max(0.001, Math.min(1, Math.max((w.sustainedMax - 20) / 20, (w.gust - 35) / 30))) : 0);
-function rose(o) {
-  const S = 120, c = 60, R = 51;
-  let fine = '', strong = '';
-  for (let a = 0; a < 360; a += 3) {
-    if (a % 90 <= 9 || a % 90 >= 81) continue;                // the letters sit in the ring
-    const [x1, y1] = pol(c, R, a), [x2, y2] = pol(c, R - 5.5, a), d = `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`;
-    if (a % 30 === 0) strong += d; else fine += d;
-  }
-  const ticks = `<path d="${fine}" opacity=".3"/><path d="${strong}" opacity=".7"/>`;
-  const letters = [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([t, a]) => { const [x, y] = pol(c, R - 2.8, a); return `<text x="${x.toFixed(1)}" y="${(y + 4.2).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="var(--ink)" opacity=".92">${t}</text>`; }).join('');
-  // The compass is two layers in one box: the face (ring, letters, the speed) and, over it, the needle on its own. In extreme
-  // wind only the needle's layer is turned to and fro, which the compositor does without redrawing it (shaking a group inside
-  // the drawing made Safari redraw the whole compass on every frame, and stutter as the page scrolled).
-  const face = (inner) => `<svg class="rose-face" viewBox="0 0 ${S} ${S}" role="img" aria-label="${W.wind}"><g stroke="var(--ink)" stroke-width=".9" fill="none">${ticks}</g>${letters}${inner}</svg>`;
-  if (!o.wind) return `<div class="rose">${face('')}</div>`;
-  const from = o.wind.dir, to = from + 180, [dx, dy] = pol(c, 36, from), [ix, iy] = pol(c, 24.5, from), [ox, oy] = pol(c, 24.5, to), [bx, by] = pol(c, 32, to), [hx, hy] = pol(c, 38.5, to);
-  const sh = shake(o.wind);
-  return `<div class="rose">${face(`<circle cx="${c}" cy="${c}" r="23.5" fill="var(--pit)"/>
-    <text x="${c}" y="${c - 1}" text-anchor="middle" font-size="18.2" font-weight="700" fill="var(--ink)">${Math.round(o.wind.sustained)}</text><text x="${c}" y="${c + 13.5}" text-anchor="middle" font-size="11" fill="var(--ink)">mph</text>`)}
-    <svg class="rose-needle${sh ? ' gusty' : ''}" viewBox="0 0 ${S} ${S}" aria-hidden="true" style="--amp:${(3 + 13 * sh).toFixed(1)}deg;--dur:${(1.1 - 0.7 * sh).toFixed(2)}s"><g stroke="var(--ink)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${dx.toFixed(1)} ${dy.toFixed(1)}L${ix.toFixed(1)} ${iy.toFixed(1)}M${ox.toFixed(1)} ${oy.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}"/><path transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${to})" d="M0 0L-4.2 7L4.2 7Z" fill="var(--ink)" stroke-width="1.2"/></g><circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="2.9" fill="var(--ink)"/></svg></div>`;
+// OpenStreetMap, upriver to downriver. The club is at (50,50).
+const windRiver = 'M19.7 106.0L17.9 103.3L17.7 98.5L16.7 97.5L14.9 96.6L14.4 95.7L14.6 95.0L15.6 94.2L20.3 92.6L21.1 91.7L21.5 90.4L21.4 89.1L19.7 84.6L16.4 81.7L15.5 80.4L15.1 78.6L15.0 72.9L16.0 70.1L23.6 64.9L29.4 59.4L31.0 58.5L36.9 56.8L37.8 56.0L39.7 52.7L42.4 50.8L47.0 50.7L50.0 50.0L52.2 47.6L53.1 46.1L53.4 44.8L53.4 41.5L54.3 38.6L57.6 35.3L58.7 34.9L62.1 30.8L63.3 29.8L65.5 29.7L67.3 30.5L68.8 33.4L70.6 40.0L72.3 42.2L74.4 43.2L74.48 43.53L74.74 44.78L74.81 45.46L74.87 45.82L74.95 46.19L75.11 46.85L75.52 48.25L75.90 49.59L75.98 49.82L76.10 50.12L76.23 50.40L76.37 50.68L76.52 50.93L76.81 51.35L76.91 51.48L77.07 51.70L78.06 53.02L78.32 53.29L78.60 53.55L78.77 53.69L78.99 53.85L79.22 54.00L79.45 54.14L79.75 54.30L80.07 54.47L80.35 54.60L80.57 54.68L80.87 54.77L81.05 54.81L81.30 54.84L81.30 54.84L81.59 54.87L81.88 54.86L82.17 54.84L82.44 54.80L82.68 54.74L82.92 54.67L83.13 54.58L83.30 54.49L83.55 54.33L83.73 54.19L84.01 53.95L84.32 53.62L84.50 53.38L84.63 53.19L84.67 53.12L85.01 52.28L85.31 51.37L85.64 49.96L85.87 48.86L86.18 47.71L86.64 45.97L86.76 44.99L86.80 44.11L86.93 43.21L86.96 43.03L87.05 42.37L87.13 41.75L87.20 41.11L87.27 40.16L87.37 39.28L87.62 37.98L87.93 36.89L88.45 35.40L89.04 33.81L89.85 32.04L90.53 30.72L90.64 30.50L90.76 30.27L91.37 29.16L91.99 28.04L93.17 26.00L93.17 26.00L93.28 25.75L93.39 25.34L93.46 25.13L93.72 24.45L94.15 22.49L94.15 22.49L94.16 22.25L94.27 21.92L94.36 21.59L94.55 20.91L94.76 19.62L95.00 18.28L95.09 17.81L95.49 16.24L95.66 15.76L95.94 15.08L96.10 14.63L96.17 14.39L96.28 13.91L96.58 13.08L97.18 11.94L97.41 11.58L97.71 11.18L97.88 10.98L98.39 10.37L98.58 10.18';
+const roseTicks = Array.from({ length: 120 }, (_, i) => {
+  if (Math.min(i % 30, 30 - i % 30) <= 2) return '';
+  return `<path transform="rotate(${i * 3})" d="M0 -89v${i % 5 ? 7 : 11}" opacity="${i % 5 ? .38 : .8}"/>`;
+}).join('');
+
+function rose(o, rate) {
+  const flow = Math.abs(rate) < CONFIG.tide.slackRate ? 'Slack water' : rate > 0 ? 'Incoming tide' : 'Outgoing tide';
+  const sh = o.wind ? shake(o.wind) : 0;
+  // The ring points downwind. Only the ring moves in gusts.
+  const ring = o.wind ? `<svg class="rose-needle${sh ? ' gusty' : ''}" viewBox="-117 -117 234 234" aria-hidden="true" style="--amp:${(3 + 13 * sh).toFixed(1)}deg;--dur:${(1.1 - .7 * sh).toFixed(2)}s">
+    <path transform="rotate(${o.wind.dir + 90})" fill="var(--ink)" fill-rule="evenodd" d="M97.63 -27.75 A101.5 101.5 0 1 0 97.63 27.75 L114 0Z M98.5 0 A98.5 98.5 0 1 0 -98.5 0 A98.5 98.5 0 1 0 98.5 0Z"/></svg>` : '';
+  const current = Math.abs(rate) < CONFIG.tide.slackRate ? '' :
+    `<use href="#wind-river" class="tidal-flow" style="animation-direction:${rate > 0 ? 'normal' : 'reverse'};animation-duration:${Math.max(4, 3 / Math.abs(rate)).toFixed(1)}s"/>`;
+  return `<div class="rose"><svg class="rose-face" viewBox="-117 -117 234 234" role="img" aria-label="${o.wind ? 'Wind from ' + o.wind.compass + '. ' : ''}${flow}" fill="var(--ink)">
+    <g stroke="var(--ink)" stroke-width="1.35">${roseTicks}</g>
+    <g font-size="16" font-weight="700" text-anchor="middle"><text y="-77">N</text><text y="89">S</text><text x="-83" y="6">W</text><text x="83" y="6">E</text></g>
+    <g transform="scale(1.05) translate(-50 -50)">
+      <defs><path id="wind-river" d="${windRiver}"/></defs>
+      <g fill="none" stroke-linejoin="round" stroke-linecap="round"><use href="#wind-river" stroke="var(--water)" stroke-width="3.2"/>${current}</g>
+      <circle cx="50" cy="50" r="4" stroke="var(--bar)" stroke-width="1.6"/>
+    </g></svg>${ring}</div>`;
 }
 function sunArc(o) {
   const VW = 170, VH = 58, mid = 30, A = 17, t0 = dayStart(o.start), t1 = addDays(t0, 1), noon = (o.light.sunrise + o.light.sunset) / 2;
@@ -519,9 +521,6 @@ function cycle(o, st) {
       <span class="cyc-day">${x.d === dayStart(Date.now()) ? `<span class="today">${W.today}</span>` : `<span>${shortDay(x.d + 12 * HOUR).d}</span>`}</span></div>`).join('') + `</div>`;
 }
 const card = (title, big, sub = '', cls = '', extra = '') => `<section class="tile card ${cls}"><h2 class="t">${title}</h2>${extra}${big !== '' ? `<p class="big">${big}</p>` : ''}${sub ? `<p class="sub">${sub}</p>` : ''}</section>`;
-// The river either side of the club (the dot), north up and 4 km to each edge, traced from OpenStreetMap's centreline.
-// It sits beside the compass at the same size, so the wind's line can be laid against the river's.
-const RIVER = `<svg class="rivermap" viewBox="0 0 100 100" role="img" aria-label="The river either side of the club"><path d="M19.7 106.0L17.9 103.3L17.7 98.5L16.7 97.5L14.9 96.6L14.4 95.7L14.6 95.0L15.6 94.2L20.3 92.6L21.1 91.7L21.5 90.4L21.4 89.1L19.7 84.6L16.4 81.7L15.5 80.4L15.1 78.6L15.0 72.9L16.0 70.1L23.6 64.9L29.4 59.4L31.0 58.5L36.9 56.8L37.8 56.0L39.7 52.7L42.4 50.8L47.0 50.7L50.0 50.0L52.2 47.6L53.1 46.1L53.4 44.8L53.4 41.5L54.3 38.6L57.6 35.3L58.7 34.9L62.1 30.8L63.3 29.8L65.5 29.7L67.3 30.5L68.8 33.4L70.6 40.0L72.3 42.2L74.4 43.2" fill="none" stroke="var(--water)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="50" r="5" fill="var(--pit)"/><circle cx="50" cy="50" r="3.2" fill="var(--ink)"/></svg>`;
 const BOAT = { single: [44, [36]], double: [54, [29, 43]], quad: [66, [16, 29, 43, 56]] };
 // A sculling boat from above: a slim shell, a head for each rower and a pair of sculls with blades.
 function boatIcon(cls) {
@@ -758,9 +757,7 @@ function drawPanels(o, st) {
   // Oliver's sentence: "Quite windy - sustained 12mph winds with 24mph gusts." Only "Quite windy" is his so far; other strengths open without a word.
   let windSay = '';
   if (o.wind) {
-    const w = Math.round(o.wind.sustained), g = Math.round(o.wind.gust), e = Math.max(o.wind.sustained, o.wind.gust / 2);
-    const word = e < 2 ? 'Calm' : e < 6 ? 'Light winds' : e < 10 ? 'Breezy' : e < 15 ? 'Quite windy' : e < 20 ? 'Windy' : e < 28 ? 'Very windy' : 'Gale-force winds';
-    windSay = `${word} - sustained ${w}mph winds with ${g}mph gusts.`;
+    windSay = `<b>${Math.round(o.wind.sustained)}mph</b> winds<br><b>${Math.round(o.wind.gust)}mph</b> gusts`;
   }
   // Sewage spills: "None" is only said when the feed is fresh and holds nothing running on our stretch at this hour
   const places = spillPlaces(o.spills, o), flagged = places.filter((p) => p.flag), away = spillPlaces(o.spillsAway, o);
@@ -789,7 +786,7 @@ function drawPanels(o, st) {
   patch($('pattern-slot'),
     `<button class="tile card wide" id="pattern" type="button"><h2 class="t">${W.pattern}</h2><span class="pattern"><span class="name"><b>${esc(W.patterns[first])}</b>${ph[1] ? `<span class="turns">${ph.slice(1).map((p) => pill(turnSay(p), 'amber')).join('')}</span>` : `<small>${esc(W.patternNotes[first])}</small>`}</span><i class="more"></i></span></button>`);
   patch($('panels'),
-    `<section class="tile card windt"><h2 class="t">${W.wind}</h2><div class="windpair">${rose(o)}${RIVER}</div>${o.wind ? `<p class="fact">${windSay}</p>${o.wind.vsTide === 'against' ? `<p class="fact">${pill('The wind is moving against the tide.', 'amber')}</p>` : o.wind.vsTide === 'with' ? `<p class="say">The wind is moving with the tide.</p>` : ''}` : `<p class="say">${noWx(st)}</p>`}</section>` +
+    `<section class="tile card windt"><h2 class="t">${W.wind}</h2>${rose(o, st.tide.rate(live ? Math.max(Date.now(), o.start) : o.start))}${o.wind ? `<p class="fact">${windSay}</p>${o.wind.vsTide === 'against' ? `<p class="fact">${pill('The wind is moving against the tide.', 'amber')}</p>` : o.wind.vsTide === 'with' ? `<p class="say">The wind is moving with the tide.</p>` : ''}` : `<p class="say">${noWx(st)}</p>`}</section>` +
     tile('Waves', cm == null ? '' : big(`${cm} cm`) + seaLine(cm), cm == null ? none : waveSay) +
     tile('Feels like', o.sky ? big(`${Math.round(o.sky.feels)}°`) + feelsBar : '', o.sky ? feelsSay : none) +
     tile('Visibility', vis == null ? '' : big(visText(vis)), vis == null ? none : visSay) +

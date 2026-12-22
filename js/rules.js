@@ -42,11 +42,11 @@ function windVsTide(windFromDeg, rate, ebbTowards = CONFIG.reaches[0].ebbTowards
 // A rough estimate of wave height on the home reach from wind, open water and the stream.
 // Standard fetch-limited wave growth (JONSWAP), then the effect of a following or opposing stream on
 // short waves (Longuet-Higgins & Stewart). It is an estimate, not a measurement: nothing on the river measures waves.
-export function waveEstimate(windMph, windFromDeg, rate) {
+export function waveEstimate(windMph, windFromDeg, rate, ebb = CONFIG.reaches[0].ebbTowards) {
   const g = 9.81, rad = Math.PI / 180;
   const U = windMph * 0.44704;
   if (U < 1.5) return { height: 0, breaking: false };
-  const ebb = CONFIG.reaches[0].ebbTowards, windTo = windFromDeg + 180;
+  const windTo = windFromDeg + 180;
   const along = Math.cos((windTo - ebb) * rad) ** 2;
   const fetch = CONFIG.waves.fetchAcross + (CONFIG.waves.fetchAlong - CONFIG.waves.fetchAcross) * along;
   let H = 0.0016 * U * Math.sqrt(fetch / g);                       // significant wave height, still water

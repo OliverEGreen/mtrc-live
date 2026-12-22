@@ -43,7 +43,7 @@ const line=(x,y,X,Y,c='#ffffff29',w=1)=>`<path d="M${x} ${y}L${X} ${Y}" stroke="
 const box=(x,y,w,h,r,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`
 const dot=(x,y,r,c='var(--ink)')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`
 const each=(a,fn)=>a.map(fn).join('')
-const colour=v=>{let stops=[[130,191,255],[90,221,221],[253,208,114],[255,140,96]],t=Math.min(2.99,Math.max(0,(v-2)/2.5)),j=Math.floor(t);return 'rgb('+stops[j].map((a,k)=>Math.round(a+(stops[j+1][k]-a)*(t-j))).join(',')+')'}
+const colour=v=>{let stops=document.documentElement.dataset.ink==="dark"?[[33,102,177],[0,122,133],[173,99,14],[188,61,33]]:[[130,191,255],[90,221,221],[253,208,114],[255,140,96]],t=Math.min(2.99,Math.max(0,(v-2)/2.5)),j=Math.floor(t);return 'rgb('+stops[j].map((a,k)=>Math.round(a+(stops[j+1][k]-a)*(t-j))).join(',')+')'}
 
 const path=(v,x,y)=>{let s='M'+x(0)+' '+y(v[0]);for(let j=1;j<v.length;j++){let m=(x(j-1)+x(j))/2;s+=' C'+m+' '+y(v[j-1])+' '+m+' '+y(v[j])+' '+x(j)+' '+y(v[j])}return s}
 

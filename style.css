@@ -988,3 +988,60 @@ html.ready #skel { opacity: 0; }
 :root[data-ink="dark"] .radar.estuary{opacity:.8;mask-image:linear-gradient(transparent 13%,#000 34%,#000 61%,transparent 83%),linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent)}
 @media(prefers-reduced-motion:reduce){.wave .seg:before{transition:none}}
 #probe{overflow:visible}
+
+.reading{padding:5px 2px 12px}
+.reading-title{display:flex;justify-content:space-between;font-size:16px;font-weight:500;align-items:baseline}
+.reading-scale b{position:absolute;bottom:20px;left:clamp(22px,var(--value),calc(100% - 22px));transform:translateX(-50%);font-size:13px;line-height:18px;font-weight:600;color:white;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+.reading-scale.low{margin-top:33px}
+
+.reading-scale{position:relative; margin:13px 6px 21px;height:8px;border-radius:8px;background:linear-gradient(to right,#50d692 0 var(--caution),#ffbb45 var(--caution) var(--warning),#ff695e var(--warning) 100%)}
+
+.reading-scale i{width:16px;height:16px;border-radius:50%;background:white;position:absolute;top:50%;left:var(--value);transform:translate(-50%,-50%);box-shadow:0 0 0 2px #101c33,0 1px 5px #0007}
+
+.reading-scale span{position:absolute;top:13px;font-size:12px;font-weight:500;color:#c1cee4;transform:translateX(-50%);left:var(--caution)}
+
+.reading-scale span+span{left:var(--warning)}
+
+.forecast .play-rain{display:flex;align-items:center;justify-content:center;gap:6px;position:absolute;right:9px;top:5px;height:32px;border-radius:18px;padding:0 8px;font-size:12px;line-height:16px;color:var(--ink);font-weight:600;background:var(--pit)}
+
+.play-rain:after{content:'';border:5px solid transparent;border-left:8px solid currentColor;border-right:none}
+.play-rain[aria-pressed=true]:after{border:0;border-inline:3px solid;height:10px;width:8px;box-sizing:border-box}
+
+.forecast .play-rain:before{content:'';position:absolute;inset:-5px}
+
+
+#app .card .say,#app .card .sub,#app .cond .sub,#app .windt .fact,#app .wave .big small,#app .pattern small,#app #cond-title small {
+  font-size:12px; font-weight:400; line-height:16px; letter-spacing:normal;
+}
+
+#app .rowhead .rate{font-size:14px;line-height:19px}
+
+#app .card .say .sun-time{font-size:16px;font-weight:600;line-height:22px;color:var(--ink)}
+
+#app .wave .say{min-height:40px}
+
+#app .windt .fact .pill{font-size:12px}
+.pick .note span{position:relative;top:-3px}
+
+.forecast .play-rain{top:8px;right:10px;width:28px;height:28px;padding:0;border-radius:50%;z-index:2}
+
+.forecast .play-rain:before{inset:-8px}
+
+.forecast .play-rain[aria-pressed=false]:after{margin-left:2px}
+
+.forecast .rain-when{position:absolute;top:8px;right:46px;line-height:28px;font-size:12px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+
+.forecast .rain-progress{height:2px;margin:auto 16px 0;background:var(--hair);border-radius:2px;overflow:hidden;position:relative}
+
+.rain-progress i{display:block;background:var(--ink);height:100%;transform:scaleX(0);transform-origin:left;border-radius:inherit}
+
+.forecast .rain-progress+.say{margin-top:0;min-height:40px}
+
+.forecast .radar.estuary{mask-image:linear-gradient(transparent,#000 27%,#000 63%,transparent 81%),linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent)}
+
+@media(max-width:360px){.forecast .rain-when{right:40px}
+.forecast .play-rain{right:6px}
+}
+.forecast [hidden]{display:none}
+@media(max-width:480px){#app .title{font-size:clamp(19px,6.5vw,30px);line-height:1.25}}

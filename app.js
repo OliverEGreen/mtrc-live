@@ -1,5 +1,5 @@
 import { showWaves } from './ui/waves.js?v=20261222map';
-import { showRain } from './ui/rain.js?v=20261222map';
+import { showRain } from './ui/rain.js?v=20261222play';
 import { chooseTime } from './ui/motion.js?v=20261222map';
 import { coast } from './assets/coast.js?v=20261222map';
 // 02B: every datapoint has its own panel; the main graph switches between tide, sky, rain and wind.
@@ -363,7 +363,7 @@ function drawChart(o, st) {
     <rect class="slice" x="${xa.toFixed(1)}" y="4" width="${Math.max(0, xb - xa).toFixed(1)}" height="${base - 4}" rx="4" fill="var(--ink)"/>
     <path d="M0 ${yw}H${VW}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="4 4" opacity=".8"/>
     <path d="${line}" fill="none" stroke="var(--water)" stroke-width="2.5" stroke-linejoin="round" clip-path="url(#up)"/><path d="${line}" fill="none" stroke="var(--water)" stroke-width="2.5" stroke-linejoin="round" opacity=".4" clip-path="url(#dn)"/>
-    <path d="${line}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" clip-path="url(#hr)"/></g>${marks}
+    <path d="${line}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" clip-path="url(#hr)"/></g>${marks}<g class="wood-label"><text x="7" y="${(+yw - 4).toFixed(1)}" style="font-size:9px;fill:var(--ink-2)">wood</text></g>
     <g id="pinmark" opacity="0"><path id="pinline" d="" stroke="var(--ink)" stroke-width="1" opacity=".6"/><circle id="pindot" r="4.5" fill="var(--ink)"/></g></svg>${flash.join('')}<div class="pin" id="pin"></div></div>`;
 }
 let pinTimer = 0;
@@ -552,12 +552,37 @@ function boatWhy(o, cls) {
 }
 function boatWindow(o, cls, state) {
   const lim = CONFIG.boats[cls], d = document.createElement('div');
-  d.className = 'sources';
+  d.className = 'sources boat-meters';
+  function meter(label, key, raw, unit) {
+    const amber=lim.caution[key], red=lim.warning[key]
+    const high=Math.max(red*1.25,raw*1.04)
+    const pct=n=>(100*n/high).toFixed(2)+'%'
+    const value=Math.round(raw*10)/10
+    return `<div class="reading">
+      <div class="reading-title"><span>${label}</span></div>
+      <div class="reading-scale" style="--caution:${pct(amber)};--warning:${pct(red)};--value:${pct(raw)}" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${high}" aria-valuenow="${raw}" aria-valuetext="${value} ${unit}, caution from ${amber}, not recommended from ${red}">
+        <b>${value} ${unit}</b><i></i><span>${amber}</span><span>${red}</span>
+      </div></div>`
+  }
   d.innerHTML = `<p>${esc(state === 'go' ? `Nothing ${hourPassed(o) ? 'was' : 'is'} over the limits for a ${cls} in this hour.` : boatWhy(o, cls))}</p>
-    <p><b>This hour</b> Wind up to ${Math.round(o.wind.sustainedMax)} mph, gusts of ${Math.round(o.wind.gust)} mph and waves of about ${Math.round(o.wind.waves.height * 100)} cm.</p>
-    <p><b>Caution</b> From ${lim.caution.wind} mph of wind, ${lim.caution.gust} mph gusts or ${lim.caution.waves} cm waves. Also when a wind of ${CONFIG.wind.againstTide} mph or more is against the tide, in fog, or at a low tide (below 0.5 m).</p>
-    <p><b>Not recommended</b> From ${lim.warning.wind} mph of wind, ${lim.warning.gust} mph gusts or ${lim.warning.waves} cm waves. Also ${cls === 'quad' ? '' : 'with white horses, '}in dense fog, in thunder, or at an extremely low tide (below 0.3 m).</p>`;
-  openWindow({ title: `${cap(cls)}: ${STATE[state][1]}`, body: d });
+    ${meter('Wind','wind',o.wind.sustainedMax,'mph')}
+    ${meter('Gusts','gust',o.wind.gust,'mph')}
+    ${meter('Waves','waves',o.wind.waves.height*100,'cm')}
+    <p><b>Caution</b> Also when a wind of ${CONFIG.wind.againstTide} mph or more is against the tide, in fog, or at a low tide (below 0.5 m).</p>
+    <p><b>Not recommended</b> Also ${cls === 'quad' ? '' : 'with white horses, '}in dense fog, in thunder, or at an extremely low tide (below 0.3 m).</p>`;
+  openWindow({title:`${cap(cls)}: ${STATE[state][1]}`, body:d})
+  const placeReadings = () => {
+    if(!d.isConnected){observer.disconnect();return}
+    for(const scale of d.querySelectorAll('.reading-scale')){
+      const marker=scale.querySelector('b')
+      const half=Math.ceil(marker.offsetWidth/2)
+      marker.style.left='clamp('+(half-5)+'px,var(--value),calc(100% - '+(half-5)+'px))'
+      scale.classList.toggle('low',marker.offsetLeft-half<scale.previousElementSibling.firstElementChild.offsetWidth+4)
+    }
+  }
+  const observer=new ResizeObserver(placeReadings)
+  observer.observe(d)
+  requestAnimationFrame(placeReadings)
 }
 
 // ---------- a sewage spill, in its window: where it is on the river, and which way the tide carries it
@@ -709,7 +734,7 @@ const rainMap = `<div class="radar estuary"><svg viewBox="48.4 68.2 317 387.5" p
 <defs><path id="coast"/></defs>
 <rect width="512" height="512" fill="#142b50"/>
 <use href="#coast" fill-rule="evenodd" fill="#42577c"/>
-<image  x="46.46" y="65.84" width="320.92" height="392.24" preserveAspectRatio="none"/>
+<foreignObject x="46.46" y="65.84" width="320.92" height="392.24"><canvas xmlns="http://www.w3.org/1999/xhtml" width="180" height="220" style="position:static;display:block;width:100%;height:100%;filter:none"></canvas></foreignObject>
 <use href="#coast" fill="none" stroke="#d3ecff" stroke-opacity=".86" stroke-linejoin="round" stroke-width="1.55"/>
 <circle cx="206.9" cy="261.95" r="13" fill="#fff5"/><circle cx="206.9" cy="261.95" r="7" stroke="#17264a" stroke-width="3" fill="#fff"/>
 </svg></div>`;
@@ -785,12 +810,16 @@ function drawPanels(o, st) {
     `<button class="tile card wide" id="pattern" type="button"><h2 class="t">${W.pattern}</h2><span class="pattern"><span class="name"><b>${esc(W.patterns[first])}</b>${ph[1] ? `<span class="turns">${ph.slice(1).map((p) => pill(turnSay(p), 'amber')).join('')}</span>` : `<small>${esc(W.patternNotes[first])}</small>`}</span><i class="more"></i></span></button>`);
   patch($('panels'),
     `<section class="tile card windt"><h2 class="t">${W.wind}</h2>${rose(o, st.tide.rate(live ? Math.max(Date.now(), o.start) : o.start))}${o.wind ? `<p class="fact">${windSay}</p>${o.wind.vsTide === 'against' ? `<p class="fact">${pill('Wind against tide', 'amber')}</p>` : o.wind.vsTide === 'with' ? `<p class="say">The wind is moving with the tide.</p>` : ''}` : `<p class="say">${noWx(st)}</p>`}</section>` +
-    tile('Rain', (o.sky ? big(`${!o.sky.rain ? '0' : o.sky.rainMm < 0.05 ? '&lt;0.1' : o.sky.rainMm.toFixed(1)}&#8239;mm`) : '') + rainMap, !o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay, 'forecast') +
+    `<section class="tile card forecast"><h2 class="t">Rain</h2>
+      <span class="rain-when" hidden></span><button class="play-rain" aria-label="Play rain" aria-pressed="false" hidden></button>
+      ${o.sky ? big(`${!o.sky.rain ? '0' : o.sky.rainMm < 0.05 ? '&lt;0.1' : o.sky.rainMm.toFixed(1)}&#8239;mm`) : ''}${rainMap}
+      <div class="rain-progress" hidden aria-hidden="true"><i></i></div>
+      <p class="say">${!o.sky ? none : o.sky.rain ? W.rain[o.sky.rain] : rainSay}</p></section>` +
     waveTile +
     tile('Feels like', o.sky ? big(`${Math.round(o.sky.feels)}°`) + feelsBar : '', o.sky ? '' : none, 'feels') +
     tile('Visibility', vis == null ? '' : big(visText(vis)), vis == null ? none : visSay) +
     tile('UV index', uv == null ? '' : big(`${Math.round(uv)}`) + `<p class="word">${band(uv)}</p>${uvBar}`, uv == null ? none : uvSay) +
-    tile(sun[0], big(hhmm(sun[1])) + sunArc(o), `${sun[2]}<br>${daySay}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
+    tile(sun[0], big(hhmm(sun[1])) + sunArc(o), `<span class="sun-time">${sun[2]}</span><br>${daySay}${o.light.lightsNeeded ? `<br>${pill('Lights needed')}` : ''}`) +
 
     tile('Pollen', pl.lv < 0 ? '' : big(POLLEN[pl.lv]) + pollenBar, pl.lv < 0 ? none : pollenSay) +
     (o.spills.length || o.spillsAway.length ? `<button class="tile card presses" type="button" data-open="${act(() => spillWindow([...o.spills, ...o.spillsAway], o))}"><h2 class="t">Sewage spills</h2>${sewFig}<p class="say">${sewSay}</p></button>` : tile('Sewage spills', sewFig, sewSay)) +   // pressable for the same window as its row in Conditions at a glance; the chevron is on that row only
@@ -815,7 +844,7 @@ function sources() {
   d.className = 'sources';
   d.innerHTML = `<p><b>Weather</b> The Met Office forecast, through Open-Meteo${st.wx && st.wx.metOfficeUntil < store.forecastEnd() - HOUR ? `; after ${(({ wd, d, mon }) => `${wd} ${d} ${mon}`)(shortDay(st.wx.metOfficeUntil))} ${hhmm(st.wx.metOfficeUntil)}, Open-Meteo's own blend of forecasts` : ''}. ${read('wx')}</p>
     <p><b>Tide</b> Worked out on this page from tidal constants for Sheerness (TICON-4) and moved to Rochester. ${st.live ? `Corrected by the Environment Agency's gauge at Sheerness: latest reading ${stamp(st.live.asOf, { start: Date.now() })}.` : `Not corrected at present: the Environment Agency's gauge at Sheerness ${st.failed.gauges ? 'could not be read' : st.updated.gauges ? 'has no recent reading' : 'is loading'}.`}</p>
-    <p><b>Rain</b> The map shows hourly precipitation forecasts from the Met Office via <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), interpolated from a 6 km grid for the nearest forecast hour. The club reading uses the selected outing. A plain coastline means the map is unavailable or dry.</p>
+    <p><b>Rain</b> The map shows hourly precipitation forecasts from the Met Office via <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), interpolated from a 6 km grid. Playback moves the one-hour window forward in 15-minute steps. The club reading uses the selected outing. A plain coastline means the map is unavailable or dry.</p>
     <p><b>Coastline</b> <a href="https://github.com/martinjc/UK-GeoJSON">UK GeoJSON</a>. Contains OS data © Crown copyright and database right 2013. <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence</a>.</p>
     <p><b>Waves</b> Estimates use the club wind, tidal rate and direction of each stretch of river. Local conditions can differ. The chart shows individual times. Boat limits use the highest estimate at the club during the outing.</p>
     <p><b>Sewage spills</b> Southern Water's storm overflow feed. ${read('overflows')}</p>
@@ -994,14 +1023,14 @@ function draw() {
   later = [];
   watchMotion();
   const shore = document.getElementById('coast'); if (shore && !shore.hasAttribute('d')) shore.setAttribute('d', coast);
-  showRain((o.start + o.end) / 2);
+  showRain(o.start, st.wx, follow);
   showWaves(o.start, st, windRiver, follow);
   fitCards(); measureBar(); barEdge();
   warmRows();
 }
 
 $('app').innerHTML = `
-  <h1 class="title">MTRC Live</h1>
+  <h1 class="title">MTRC Weather Dashboard</h1>
   <div class="pick"><div class="pick-in">
     <div class="rowwrap"><button class="nav" type="button" data-row="days" data-dir="-1" aria-label="Earlier day"><svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><div class="days" id="days" role="group" aria-label="${W.dayGroup}"></div><button class="nav" type="button" data-row="days" data-dir="1" aria-label="Later day"><svg viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></div>
     <div class="note" id="note"></div>
@@ -1023,7 +1052,11 @@ $('app').innerHTML = `
   <footer class="about"><button class="footbtn report" type="button" id="report-conditions">Report conditions</button><button class="footbtn" type="button" id="see-sources">See data sources</button><button class="footbtn" type="button" id="contact-author">Contact author</button></footer>`;
 
 const pickHour = (b) => { if (b.textContent === W.now) setStart(roundTo(Date.now(), 30), true); else setStart(+b.dataset.t); };
-const pickDay = (b) => setStart(sameClock(+b.dataset.day));
+const pickDay = (b) => {
+  const day = +b.dataset.day;
+  if (dayStart(start) === dayStart(day)) return;
+  setStart(sameClock(day));
+};
 // A tap while the row is still turning: that turn is taken to its end (which redraws the row), then the tapped item is found again.
 function tapped(row, attr, e) {
   let b = e.target.closest(`[${attr}]`);

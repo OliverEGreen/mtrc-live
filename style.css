@@ -365,8 +365,8 @@ button.tile { display: block; width: 100%; text-align: left; transition: backgro
 /* wind, as Apple's tile */
 .windt { align-items: stretch; }
 .windt .rose { display: block; width: min(80%, 208px); aspect-ratio: 1; margin: 0 auto; }
-.tidal-flow { stroke: #10386f; stroke-width: 2.7; opacity: .82; stroke-dasharray: 6 33; animation: river-flow 4s linear infinite; }
-@keyframes river-flow { to { stroke-dashoffset: 39; } }
+.tidal-flow { stroke: #10386f; stroke-width: 2.7; opacity: .58; stroke-dasharray: 5.1 10.5; animation: river-flow 1.6s linear infinite; }
+@keyframes river-flow { to { stroke-dashoffset: 15.6; } }
 @media (prefers-reduced-motion: reduce) { .tidal-flow { display: none; } }
 .fact { margin: 0; padding: 8px 16px 0; font-size: 15px; line-height: 20px; }
 .windt .fact + .fact, .windt .fact + .say { padding-top: 4px; margin-top: 0; }
@@ -1073,4 +1073,4 @@ html.ready #skel { opacity: 0; }
 :root[data-ink="dark"] .hcol path[fill="#e8ecf5"] {fill:#486988}
 :root[data-ink="dark"] .footbtn {background:#ffffff70;color:#1c3b59}
 :root[data-ink="dark"] .footbtn:hover {background:#ffffffa8}
-:root[data-ink="dark"] .rose .tidal-flow{stroke:#d5faff;opacity:.58;stroke-dasharray:5.1 10.5;animation-name:daytime-flow}@keyframes daytime-flow{to{stroke-dashoffset:15.6}}
+:root[data-ink="dark"] .rose .tidal-flow { stroke: #d5faff; }

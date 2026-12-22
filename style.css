@@ -1073,3 +1073,4 @@ html.ready #skel { opacity: 0; }
 :root[data-ink="dark"] .hcol path[fill="#e8ecf5"] {fill:#486988}
 :root[data-ink="dark"] .footbtn {background:#ffffff70;color:#1c3b59}
 :root[data-ink="dark"] .footbtn:hover {background:#ffffffa8}
+:root[data-ink="dark"] .rose .tidal-flow{stroke:#d5faff;opacity:.58;stroke-dasharray:5.1 10.5;animation-name:daytime-flow}@keyframes daytime-flow{to{stroke-dashoffset:15.6}}

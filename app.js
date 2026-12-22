@@ -454,7 +454,7 @@ function rose(o, rate) {
   const ring = o.wind ? `<svg class="rose-needle${sh ? ' gusty' : ''}" viewBox="-117 -117 234 234" aria-hidden="true" style="--amp:${(3 + 13 * sh).toFixed(1)}deg;--dur:${(1.1 - .7 * sh).toFixed(2)}s">
     <path transform="rotate(${o.wind.dir + 90})" fill="var(--ink)" fill-rule="evenodd" d="M97.63 -27.75 A101.5 101.5 0 1 0 97.63 27.75 L114 0Z M98.5 0 A98.5 98.5 0 1 0 -98.5 0 A98.5 98.5 0 1 0 98.5 0Z"/></svg>` : '';
   const current = Math.abs(rate) < CONFIG.tide.slackRate ? '' :
-    `<use href="#wind-river" class="tidal-flow" style="animation-direction:${rate > 0 ? 'normal' : 'reverse'};animation-duration:${Math.max(4, 3 / Math.abs(rate)).toFixed(1)}s"/>`;
+    `<use href="#wind-river" class="tidal-flow" style="animation-direction:${rate > 0 ? 'normal' : 'reverse'};animation-duration:${(Math.max(4, 3 / Math.abs(rate)) * (document.documentElement.dataset.ink==="dark" ? .4 : 1)).toFixed(2)}s"/>`;
   return `<div class="rose"><svg class="rose-face" viewBox="-117 -117 234 234" role="img" aria-label="${o.wind ? 'Wind from ' + o.wind.compass + '. ' : ''}${flow}" fill="var(--ink)">
     <g stroke="var(--ink)" stroke-width="1.35">${roseTicks}</g>
     <g font-size="16" font-weight="700" text-anchor="middle"><text y="-77">N</text><text y="89">S</text><text x="-83" y="6">W</text><text x="83" y="6">E</text></g>

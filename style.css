@@ -824,9 +824,9 @@ html.ready #skel { opacity: 0; }
 /* off the screen, the waves and the compass needle stand still (app.js) */
 .paused, .paused * { animation-play-state: paused !important; }
 .hours .pad { display: block; height: 1px; }   /* stand-ins for hours not built (app.js) */
-/* a phone turned on its side: the day row and the hour row sit side by side, the day's note under the days, so the picker takes
+/* Wide screens and phones on their side: the day row and the hour row sit side by side, the day's note under the days, so the picker takes
    about half the height it does upright */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (min-width: 1280px), (orientation: landscape) and (max-height: 500px) {
   #app .pick { padding-top: 6px; padding-bottom: 6px; }
   #app .pick-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; align-items: center; }
   #app .pick-in > .rowwrap:nth-child(1) { grid-column: 1; grid-row: 1; }
@@ -842,7 +842,11 @@ html.ready #skel { opacity: 0; }
   #skel .pick-in { height: 64px; }
   #skel .sk-hours { display: none; }
 }
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 720px) { #app .reset { left: calc(24px + (100% - 48px) * .75 + 4px); } }
+@media (min-width: 1280px), (orientation: landscape) and (max-height: 500px) and (min-width: 720px) { #app .reset { left: calc(24px + (100% - 48px) * .75 + 4px); } }
+@media (min-width: 1280px) {
+  #app .pick-in > .note { display: block; grid-column: 1; grid-row: 2; }
+  #skel .pick-in { height: 84px; }
+}
 /* The rain also falls across the day and hour bar at the top: a second copy of the streaks, in step with the first, drawn over the
    bar and cut off at its lower edge (app.js keeps --bar-bottom up to date), so a streak runs on unbroken from the sky above the bar,
    across it and on down the page. Softer than the rain behind the panels, so the bar stays easy to read. */
@@ -850,7 +854,7 @@ html.ready #skel { opacity: 0; }
 .rain.front .sheet { opacity: .55; }
 .rain.front::after { display: none; }
 /* on its side: "Time" over the middle of the hour row, in the small type of the day names */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (min-width: 1280px), (orientation: landscape) and (max-height: 500px) {
   #app .pick-in > .rowwrap:nth-child(4) { position: relative; }
   #app .pick-in > .rowwrap:nth-child(4)::before { content: "Time"; position: absolute; left: 50%; top: var(--time-top, -15px); transform: translateX(-50%); font-size: 12px; line-height: 15px; font-weight: 600; color: var(--ink-3); pointer-events: none; }
 }

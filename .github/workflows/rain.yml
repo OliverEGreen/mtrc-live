@@ -1,0 +1,35 @@
+name: Refresh Medway rain
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+  push:
+    branches: [main]
+    paths: ['tools/rain.mjs', '.github/workflows/rain.yml']
+permissions:
+  contents: write
+concurrency: medway-rain
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - run: node tools/rain.mjs
+      - name: Publish the shared grid separately from the site
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          mv rain.json "$RUNNER_TEMP/rain.json"
+          if git ls-remote --exit-code --heads origin rain-data; then
+            git fetch --depth=1 origin rain-data
+            git switch --detach FETCH_HEAD
+          else
+            git switch --orphan rain-data
+          fi
+          cp "$RUNNER_TEMP/rain.json" rain.json
+          git add rain.json
+          git commit -m 'Refresh the Medway rainfall forecast'
+          git push origin HEAD:refs/heads/rain-data
